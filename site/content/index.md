@@ -9,7 +9,7 @@ hero:
       link: percorso/
       icon: right-arrow
     - text: Leggi il diario
-      link: diario/2026-12-12/
+      link: {{DIARIO_ULTIMA}}/
       variant: minimal
 ---
 

@@ -18,8 +18,8 @@ export default defineConfig({
         : [],
       sidebar: [
         { label: 'Il percorso', slug: 'percorso' },
-        { label: 'Diario', autogenerate: { directory: 'diario' } },
-        { label: 'Note tecniche', autogenerate: { directory: 'note' } },
+        { label: 'Diario', items: [{ autogenerate: { directory: 'diario' } }] },
+        { label: 'Note tecniche', items: [{ autogenerate: { directory: 'note' } }] },
       ],
     }),
   ],
