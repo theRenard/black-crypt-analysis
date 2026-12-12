@@ -174,6 +174,15 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
   50 Hz, l'input del gioco vero e l'audio. La finestra chiama a mano la
   routine di disegno.
 
+## Ciclo di gioco
+
+- Avvio: `$057100` salta a `$07f21a` (startup C), che chiama `main` (`$06425c`) e poi `$06450c`, `$071810` (prepara la schermata del dungeon) e `$0647d8`, il dispatcher degli eventi.
+- Coda eventi: `$077024` accoda (d0 = tipo, d1 = codice; posizione del mouse da `266,a5` e `268,a5`), `$076e06` ritira. La coda sta in `318,a5`, indici in `322`, `324`, contatore in `326`. Quando è vuota il gioco aspetta a `$076e50`.
+- Comandi del pannello: tabella a `344,a5`, 10 byte per riquadro (x1, y1, x2, y2, codice a +8, maschera tasti a +9). Il click sinistro ha maschera `$20`.
+- Interrupt: `$075a28` mette in coda 11 task e li esegue a catena. Il flag di attesa dei cambi buffer è `1133,a5`.
+- Nel frontend (`engine-sdl.c`) l'handler gira ogni 14.000 istruzioni tradotte, con INTENA a `$c020`, e il passo di gioco finisce quando si arriva a `$076e50` con la coda vuota.
+- Lo schermo da mostrare dopo un passo è il buffer visibile (`1128,a5`), non quello di disegno.
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di

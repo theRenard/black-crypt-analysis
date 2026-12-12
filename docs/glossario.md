@@ -438,3 +438,12 @@ mouse, gamepad e file. Lo stesso codice gira su macOS, Windows, Linux,
 Android e iOS: sostituisce [AppKit](#appkit) e le altre API di sistema.
 
 ![Il gioco originale e il port](./img/architettura-port.svg)
+
+### VBL
+Vertical blank: l'intervallo in cui il raggio dello schermo torna in alto. Sull'Amiga scatta 50 volte al secondo (PAL) e genera un interrupt di livello 3. Il gioco lo usa come orologio: l'handler (`$075a28`) aggiorna i contatori, legge l'input e cambia i puntatori dei bitplane.
+
+### CIA
+Chip di ingresso/uscita dell'Amiga (due, A e B). Il gioco legge da CIA-A il tasto sinistro del mouse e la tastiera, che arriva byte per byte su una porta seriale.
+
+### Evento (di input)
+Voce di 8 byte nella coda a 128 posti del gioco: tipo (2 = click sinistro su un riquadro, 4 = destro, 1024 e 2048 = eventi a tempo, ...), codice del comando e posizione del mouse. Li accoda `$077024`, li ritira `$076e06`.

@@ -15,6 +15,6 @@ if [ ! -f "$out/stubs.c" ]; then
     exit 1
 fi
 # shellcheck disable=SC2046
-${CC:-cc} -std=c11 -O1 -I"$out" $(sdl2-config --cflags) scripts/engine-sdl.c "$out/stubs.c" \
+${CC:-cc} -std=c11 ${OPT:--O1} -I"$out" $(sdl2-config --cflags) scripts/engine-sdl.c "$out/stubs.c" \
     $(sdl2-config --libs) -o "$out/engine-sdl"
 exec "$out/engine-sdl" "$out/ram.bin" "$session/memory-980000-80000.bin" "$@"
