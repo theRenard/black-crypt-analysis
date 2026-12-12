@@ -3,7 +3,7 @@
 // alle pagine generate. I .md in docs/ restano la fonte unica.
 // Le voci del diario hanno URL senza data (ricavato dal titolo) e restano in
 // ordine cronologico grazie al nome file AAAA-MM-GG.md.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +48,8 @@ function convert(src, name, extra = '') {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'diario'), { recursive: true });
 mkdirSync(join(out, 'note'), { recursive: true });
+// Immagini delle note (docs/img): stesse posizioni relative di docs/*.md
+if (existsSync(join(root, 'docs', 'img'))) cpSync(join(root, 'docs', 'img'), join(out, 'note', 'img'), { recursive: true });
 
 diario.forEach((f, i) => {
   const stem = f.replace(/\.md$/, '');

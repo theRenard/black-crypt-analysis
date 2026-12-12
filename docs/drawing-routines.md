@@ -1,70 +1,75 @@
-# Drawing routines of the engine
+# Routine di disegno del motore
 
-Step 1 of the plan: map the 20 engine routines that program the blitter.
-Reproduce with `python3 scripts/blit-survey.py`. Addresses refer to
-`inputs/bootstrap/relocated.bin` (base `$21000`), still unverified against PUAE.
+> I termini tecnici sono spiegati nel [glossario](glossario.md).
 
-## The screen
+Passo 1 del piano: mappare le 20 routine del motore che programmano il
+blitter. Si riproduce con `python3 scripts/blit-survey.py`. Gli indirizzi
+si riferiscono a `inputs/bootstrap/relocated.bin` (base `$21000`), non
+ancora verificato rispetto a PUAE.
 
-- 320 pixels wide, 40 bytes per row, **6 bitplanes**. Every routine loops
-  six times over the plane pointer table at `A5+1124`.
-- The copper list sets `BPLCON0 = $6200`: 6 lowres planes without HAM,
-  so **Extra Half-Brite**, 64 colors (32 + 32 at half brightness).
-- `A5` points to the engine's globals block; `A6` holds `$DFF000`.
-- Every blit waits for the blitter to finish (`BTST #6,DMACONR`) before
-  the next one. Nothing relies on the blitter running in parallel with the CPU.
+## Lo schermo
 
-## Families
+- 320 pixel di larghezza, 40 byte per riga, **6 bitplane**. Ogni routine
+  cicla sei volte sulla tabella dei puntatori ai plane in `A5+1124`.
+- La copper list imposta `BPLCON0 = $6200`: 6 plane lowres senza HAM,
+  quindi **Extra Half-Brite**, 64 colori (32 + 32 a metà luminosità).
+- `A5` punta al blocco delle variabili globali del motore; `A6` contiene
+  `$DFF000`.
+- Ogni blit attende che il blitter abbia finito (`BTST #6,DMACONR`) prima
+  del successivo. Nulla si basa sul blitter che lavora in parallelo alla CPU.
 
-| Family | Routines | What they do |
+## Famiglie
+
+| Famiglia | Routine | Cosa fanno |
 | --- | --- | --- |
-| Shapes | `$45c6e`, `$45c76`, `$44d0c` | Generic masked draw (minterm `$CA`, mask, shape, screen) with horizontal shift and clipping. Takes a descriptor in `A0`. `$45c6e` alone has 18 callers. |
-| Fixed-size icons | `$41780`, `$4183a`, `$41914`, `$477b4` | 48×24 and 48×29 pixel images, probably items and portraits. |
-| Text | `$41082`, `$41110`, `$41218` | Glyphs composed in a buffer, then drawn with one color per plane (minterms `$CA`/`$3A`). Two fonts: 5 and 8 pixels tall. `$41110` takes its arguments on the stack, so C calls it directly. |
-| Fills and patterns | `$4239e`, `$42236`, `$422ec`, `$45ad6`, `$45ade`, `$45b2e` | Solid rectangles and dither patterns (`$5555`/`$AAAA`, `$8888`/`$2222`). |
-| Clears | `$440a0` | Clear areas 208 pixels wide (140 and 42 lines tall): probably the dungeon view. |
-| Copies | `$4594a`, `$47482`, `$47538` | Block copies `A→D` (minterm `$F0`), for example from a work buffer to the screen. |
+| Shape | `$45c6e`, `$45c76`, `$44d0c` | Disegno mascherato generico (minterm `$CA`, maschera, shape, schermo) con shift orizzontale e clipping. Riceve un descrittore in `A0`. Solo `$45c6e` ha 18 chiamanti. |
+| Icone a dimensione fissa | `$41780`, `$4183a`, `$41914`, `$477b4` | Immagini di 48×24 e 48×29 pixel, probabilmente oggetti e ritratti. |
+| Testo | `$41082`, `$41110`, `$41218` | Glifi composti in un buffer, poi disegnati con un colore per plane (minterm `$CA`/`$3A`). Due font: alti 5 e 8 pixel. `$41110` riceve gli argomenti sullo stack, quindi il C la chiama direttamente. |
+| Riempimenti e pattern | `$4239e`, `$42236`, `$422ec`, `$45ad6`, `$45ade`, `$45b2e` | Rettangoli pieni e pattern di dithering (`$5555`/`$AAAA`, `$8888`/`$2222`). |
+| Cancellazioni | `$440a0` | Cancella aree larghe 208 pixel (alte 140 e 42 righe): probabilmente la vista del dungeon. |
+| Copie | `$4594a`, `$47482`, `$47538` | Copie di blocchi `A→D` (minterm `$F0`), per esempio da un buffer di lavoro allo schermo. |
 
-## Shape descriptor (`A0` in `$45c6e`)
+## Descrittore di shape (`A0` in `$45c6e`)
 
-| Offset | Meaning (deduced) |
+| Offset | Significato (dedotto) |
 | --- | --- |
-| `+0` | Offset into the globals table: graphics bank pointer |
-| `+2`, `+6`, `+10` | Offsets of image, mask and plane size in the bank |
-| `+14` | Precomputed `BLTSIZE` |
-| `+16` | Screen modulo |
-| `+18`, `+20` | X and Y on screen |
-| `+22` | Flags: bit 0 clipped path, bit 1 swapped image/mask order |
-| `+26` | Height, for clipping |
+| `+0` | Offset nella tabella delle globali: puntatore al banco grafico |
+| `+2`, `+6`, `+10` | Offset di immagine, maschera e dimensione del plane nel banco |
+| `+14` | `BLTSIZE` precalcolato |
+| `+16` | Modulo dello schermo |
+| `+18`, `+20` | X e Y sullo schermo |
+| `+22` | Flag: bit 0 percorso con clipping, bit 1 ordine immagine/maschera invertito |
+| `+26` | Altezza, per il clipping |
 
-## Consequence: the blitter can stay
+## Conseguenza: il blitter può restare
 
-The blitter usage is plain: synchronous blits, standard minterms, no
-line mode seen, no tricks with the CPU running in parallel. A
-**functional blitter** in software (executed instantly when `BLTSIZE` is
-written, without cycle timing) is enough to run these 20 routines
-exactly as they are, translated automatically.
+L'uso del blitter è semplice: blit sincroni, minterm standard, nessuna
+line mode osservata, nessun trucco con la CPU che lavora in parallelo. Un
+**blitter funzionale** in software (eseguito istantaneamente alla
+scrittura di `BLTSIZE`, senza timing dei cicli) basta per far girare
+queste 20 routine così come sono, tradotte automaticamente.
 
-Amiga RE Kit already includes one (`run_blit` in `inputs/main/arek-host`),
-together with a display decoder that supports EHB.
+Amiga RE Kit ne include già uno (`run_blit` in `inputs/main/arek-host`),
+insieme a un decoder del display che supporta EHB.
 
-So the replacement work shrinks again:
+Quindi il lavoro di sostituzione si riduce ancora:
 
-1. **Blitter:** functional, already available. The drawing routines are
-   translated without rewriting them.
-2. **Display:** each frame, read the 6 planes and the palette from guest
-   memory and convert them to an RGB image for macOS.
-3. **The rest:** takeover and interrupts (emulated by calling the frame
-   tasks at 50 Hz), input, and the 4 Paula channels.
+1. **Blitter:** funzionale, già disponibile. Le routine di disegno vengono
+   tradotte senza riscriverle.
+2. **Display:** a ogni frame, leggere i 6 plane e la palette dalla memoria
+   guest e convertirli in un'immagine RGB per macOS.
+3. **Il resto:** takeover e interrupt (emulati chiamando i task di frame a
+   50 Hz), input e i 4 canali di Paula.
 
-Rewriting the drawing in C becomes optional: it only matters if we
-later want to change how the game is rendered (higher resolution, filters).
+Riscrivere il disegno in C diventa facoltativo: serve solo se in futuro
+vorremo cambiare il modo in cui il gioco viene renderizzato (risoluzione
+più alta, filtri).
 
-## Open points
+## Punti aperti
 
-- Confirm against PUAE that the screen really is EHB: compare the palette
-  and `BPLCON0` in the dungeon checkpoint.
-- Check that no blit uses line mode (`BLTCON1` bit 0) at runtime:
-  `BLTCON1` is computed from registers in several routines.
-- Map the C callers of each family to name the game functions (draw
-  view, inventory, messages).
+- Confermare con PUAE che lo schermo sia davvero EHB: confrontare la
+  palette e `BPLCON0` nel checkpoint del dungeon.
+- Verificare che a runtime nessun blit usi la line mode (`BLTCON1` bit 0):
+  in diverse routine `BLTCON1` viene calcolato a partire dai registri.
+- Mappare i chiamanti C di ogni famiglia per dare un nome alle funzioni
+  di gioco (disegno della vista, inventario, messaggi).

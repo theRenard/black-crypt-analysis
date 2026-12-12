@@ -1,123 +1,134 @@
-# Black Crypt on Apple Silicon
+# Black Crypt su Apple Silicon
 
-## Deliverable
+> I termini tecnici sono spiegati nel [glossario](glossario.md).
 
-Build `Black Crypt.app` for macOS Apple Silicon, playable from cold
-launch through the ending. Build the app locally from the user's
-`Black Crypt.lha` and bundle the original graphics, audio and game data
-inside it. Once built, the app must launch without the archive alongside
-it. Keep the source archive, ROMs, extracted assets and assembled app
-outside Git. Android is paused.
+## Risultato atteso
 
-The requirement is functional parity. Match the rules, content,
-progression and controls of the Amiga release. Use macOS facilities for
-display, audio, input and filesystem access where appropriate. PUAE is
-the reference for behavior. Pixel, register and memory comparisons help
-diagnose specific differences. Acceptance depends on whether differences
-affect gameplay.
+Produrre `Black Crypt.app` per macOS Apple Silicon, giocabile dall'avvio
+a freddo fino al finale. L'app va compilata in locale a partire dal
+`Black Crypt.lha` dell'utente e deve includere al suo interno la grafica,
+l'audio e i dati di gioco originali. Una volta compilata, l'app deve
+avviarsi senza l'archivio accanto. L'archivio sorgente, le ROM, gli asset
+estratti e l'app assemblata restano fuori da Git. Android è in pausa.
 
-Expose the original save slots through the game's menus. Back the save
-operations with ordinary writable files on macOS, in a per-user
-application data directory separate from the archive and build output.
-A save must survive closing and relaunching the executable. Verify
-creation, overwrite, load and failure handling, including preservation
-of the previous save if writing a replacement fails. Cross-platform save
-import is a separate question.
+Il requisito è la parità funzionale: regole, contenuti, progressione e
+controlli devono corrispondere alla versione Amiga. Dove ha senso si usano
+i servizi di macOS per display, audio, input e accesso al filesystem. PUAE
+è il riferimento per il comportamento. I confronti di pixel, registri e
+memoria aiutano a diagnosticare differenze specifiche. L'accettazione
+dipende da quanto le differenze incidono sul gameplay.
 
-## Technical approach
+Gli slot di salvataggio originali vanno esposti tramite i menu del gioco.
+Le operazioni di salvataggio si appoggiano a normali file scrivibili su
+macOS, in una directory di dati applicativi per utente, separata
+dall'archivio e dall'output della build. Un salvataggio deve sopravvivere
+alla chiusura e al riavvio dell'eseguibile. Vanno verificati creazione,
+sovrascrittura, caricamento e gestione degli errori, compresa la
+conservazione del salvataggio precedente se la scrittura di quello nuovo
+fallisce. L'importazione dei salvataggi da altre piattaforme è una
+questione a parte.
 
-1. **Inventory the local release.** Record the archive fingerprint and
-   identify executable hunks, entry points, overlays, relocations and
-   data files. Record each module's coverage and any unresolved dynamic
-   entries. Use Ghidra and PUAE traces to resolve ambiguous control flow.
-2. **Choose the approach using evidence from the existing probes.**
-   Compare mechanical translation, targeted adaptation and a hybrid
-   approach using module coverage, runtime dependencies and differential
-   tests. Reuse Amiga RE Kit where translation preserves behavior.
-   Record why a subsystem is translated or adapted and keep its build
-   reproducible.
-3. **Provide a reusable runtime.** Reuse verified support for guest
-   memory, timing and chipset behavior. Model the AmigaOS calls the
-   program actually uses and connect display, input, audio and file
-   operations to macOS. Report unsupported operations with the guest PC,
-   module and call context, and retain enough state to reproduce them.
-4. **Verify in parallel with implementation.** Use deterministic input
-   replays, saved states and register, RAM, frame and audio captures in
-   PUAE. Compare equivalent execution points. Use the existing startup
-   and party probes as regression tests. Organize implementation around
-   module coverage and runtime interfaces. Record intentional host
-   adaptations separately from discrepancies.
+## Approccio tecnico
 
-## Public references
+1. **Inventariare la release locale.** Registrare l'impronta
+   dell'archivio e identificare hunk eseguibili, entry point, overlay,
+   rilocazioni e file di dati. Annotare la copertura di ogni modulo ed
+   eventuali entry dinamiche non risolte. Usare Ghidra e i trace di PUAE
+   per chiarire il control flow ambiguo.
+2. **Scegliere l'approccio in base alle evidenze dei probe esistenti.**
+   Confrontare traduzione meccanica, adattamento mirato e un approccio
+   ibrido, usando copertura dei moduli, dipendenze di runtime e test
+   differenziali. Riusare Amiga RE Kit dove la traduzione preserva il
+   comportamento. Annotare perché un sottosistema viene tradotto o
+   adattato e mantenerne la build riproducibile.
+3. **Fornire un runtime riusabile.** Riusare il supporto già verificato
+   per memoria guest, timing e comportamento del chipset. Modellare le
+   chiamate AmigaOS che il programma usa davvero e collegare display,
+   input, audio e operazioni sui file a macOS. Segnalare le operazioni non
+   supportate con PC guest, modulo e contesto della chiamata, conservando
+   abbastanza stato per riprodurle.
+4. **Verificare in parallelo all'implementazione.** Usare replay
+   deterministici dell'input, stati salvati e catture di registri, RAM,
+   frame e audio in PUAE. Confrontare punti di esecuzione equivalenti.
+   Usare i probe esistenti di avvio e del party come test di regressione.
+   Organizzare l'implementazione attorno alla copertura dei moduli e alle
+   interfacce del runtime. Annotare gli adattamenti intenzionali all'host
+   separatamente dalle discrepanze.
 
-- DMMac is the closest comparison. It documents an Amiga dungeon
-  crawler port on Apple Silicon, with differential tests against
-  original 68000 routines and tests for rendering, saves and mechanics.
+## Riferimenti pubblici
+
+- DMMac è il confronto più vicino. Documenta il port di un dungeon
+  crawler Amiga su Apple Silicon, con test differenziali contro le
+  routine 68000 originali e test su rendering, salvataggi e meccaniche.
   [DMMac engineering notes](https://github.com/peterkmet/dmmac#engineering)
-- N64Recomp and Zelda 64: Recompiled show the architecture in practice:
-  a reusable translator, runtime services, a host renderer and a locally
-  supplied game image. Apply the separation of responsibilities to the
-  Amiga toolchain. [N64Recomp](https://github.com/N64Recomp/N64Recomp),
+- N64Recomp e Zelda 64: Recompiled mostrano l'architettura in pratica:
+  un traduttore riusabile, servizi di runtime, un renderer host e
+  un'immagine del gioco fornita in locale. La stessa separazione delle
+  responsabilità va applicata alla toolchain Amiga.
+  [N64Recomp](https://github.com/N64Recomp/N64Recomp),
   [Zelda 64: Recompiled](https://github.com/Zelda64Recomp/Zelda64Recomp)
-- Amiga RE Kit is already installed locally. Its method covers
-  HUNK relocation, 68000-to-C translation, analysis of indirect jumps
-  and verification against emulator captures.
+- Amiga RE Kit è già installato in locale. Il suo metodo copre la
+  rilocazione HUNK, la traduzione da 68000 a C, l'analisi dei salti
+  indiretti e la verifica rispetto alle catture dell'emulatore.
   [Amiga RE Kit method](https://github.com/smikes75/amiga-re-kit/blob/main/docs/METHOD.md)
 
-## Acceptance on a physical Apple Silicon Mac
+## Accettazione su un Mac Apple Silicon fisico
 
-- Build `Black Crypt.app` from documented commands and verify the
-  Mach-O is arm64. Verify the app launches with the original assets in
-  its bundle and the source archive stored elsewhere.
-- Launch the executable from a clean session and use real input to
-  create a party and enter the dungeon.
-- Play through the campaign and reach the original ending. Exercise
-  controls, movement, inventory, items, combat, spells, level transitions,
-  graphics and audio. Compare representative replays and game state
-  against PUAE for the same archive.
-- Save during play, quit, reopen and load. Verify that party, inventory,
-  position and game progress survive the round trip, including after
-  overwriting a slot.
-- Keep the reproducible commands, test scenarios and status in the
-  repository. Keep game files, ROMs, generated translations, memory
-  dumps, captures and saves outside Git. Distinguish build-only evidence
-  from execution and gameplay verified on the Mac.
+- Compilare `Black Crypt.app` con comandi documentati e verificare che il
+  Mach-O sia arm64. Verificare che l'app si avvii con gli asset originali
+  nel bundle e l'archivio sorgente conservato altrove.
+- Avviare l'eseguibile da una sessione pulita e, con input reale, creare
+  un party ed entrare nel dungeon.
+- Giocare la campagna fino al finale originale. Mettere alla prova
+  controlli, movimento, inventario, oggetti, combattimento, incantesimi,
+  passaggi di livello, grafica e audio. Confrontare replay e stato di
+  gioco rappresentativi con PUAE sullo stesso archivio.
+- Salvare durante la partita, uscire, riaprire e caricare. Verificare che
+  party, inventario, posizione e progressi sopravvivano al giro completo,
+  anche dopo aver sovrascritto uno slot.
+- Tenere nel repository i comandi riproducibili, gli scenari di test e lo
+  stato. Tenere fuori da Git file di gioco, ROM, traduzioni generate, dump
+  di memoria, catture e salvataggi. Distinguere le evidenze di sola build
+  da esecuzione e gameplay verificati sul Mac.
 
-## Last verified prototype
+## Ultimo prototipo verificato
 
-Run `sh scripts/probe-main.sh` to execute the translated parent, intro
-and party module together. The game code handles the scripted menu
-selection, starts the party process, and creates and consumes the
-messages. The host supplies the display, DOS bindings, input fixtures
-and cooperative scheduling. The child receives the display context, requests the `GAMEDISK1:`
-volume and reads all 63,010 bytes of `bcdfo`. The current probe ends
-after closing the resource at guest PC `0x6521b2`. The next original
-hardware setup routine is at `0x65222e` in the probe's relocation.
+Lanciare `sh scripts/probe-main.sh` per eseguire insieme il parent
+tradotto, l'intro e il modulo del party. Il codice del gioco gestisce la
+selezione scriptata nel menu, avvia il processo del party e crea e
+consuma i messaggi. L'host fornisce display, binding DOS, fixture di
+input e scheduling cooperativo. Il child riceve il contesto del display,
+richiede il volume `GAMEDISK1:` e legge tutti i 63.010 byte di `bcdfo`.
+Il probe attuale termina dopo la chiusura della risorsa al PC guest
+`0x6521b2`. La successiva routine originale di setup hardware si trova a
+`0x65222e` nella rilocazione del probe.
 
-The original Character Generation screen is now available as a
-restorable PUAE checkpoint, with CPU registers and memory dumps. Use the
-[measured startup and message exchange](amiga-research.md) and the
-[checkpoint workflow](checkpoints.md) as references.
+La schermata originale di Character Generation è ora disponibile come
+checkpoint PUAE ripristinabile, con registri della CPU e dump di memoria.
+Come riferimento usare l'[avvio e lo scambio di messaggi misurati](amiga-research.md)
+e il [workflow dei checkpoint](checkpoints.md).
 
-## Resume from this checkout
+## Ripartire da questo checkout
 
-- Read the [README](../README.md) and run `git status --short` before
-  editing. The checkout already contains uncommitted project files.
-  Keep the local evidence under `inputs/`. Do not commit, push or
-  publish without Daniele's explicit request.
-- Run `sh scripts/probe-main.sh` and reproduce the documented PUAE
-  trace. The last comparison matched all 63,010 guest bytes of
-  `bcdfo`. The PUAE buffer was at `0x05bb58` and the ARM64 probe's
-  guest buffer was at `0x05c588`. The local evidence is in
-  `inputs/checkpoints/bcdfp-read.zLMIdkuj/` and
+- Leggere il [README](../README.md) e lanciare `git status --short` prima
+  di modificare. Il checkout contiene già file di progetto non committati.
+  Tenere le evidenze locali sotto `inputs/`. Non fare commit, push né
+  pubblicare senza una richiesta esplicita di Daniele.
+- Lanciare `sh scripts/probe-main.sh` e riprodurre il trace PUAE
+  documentato. L'ultimo confronto ha trovato corrispondenti tutti i
+  63.010 byte guest di `bcdfo`. Il buffer PUAE era a `0x05bb58` e il
+  buffer guest del probe ARM64 era a `0x05c588`. Le evidenze locali sono
+  in `inputs/checkpoints/bcdfp-read.zLMIdkuj/` e
   `inputs/main/bcdfp-bcdfo.bin`.
-- Continue from the existing probe's deliberate stop at DOS Close.
-  The first unresolved native behavior is the graphics setup leading
-  to the party screen. Use the original checkpoint at frame 2,900 as
-  the screen reference and check guest state at equivalent execution
-  points. The existing ARM64 probe verifies the load boundary.
-- Use party creation and entry into `bcdft` as integration milestones.
-  Continue through real input, audio, dungeon progression, saves,
-  reloads and the ending. Report meaningful results and first
-  divergences. Stop only for a concrete blocker requiring Daniele's
-  intervention, with the last successful check and where to resume.
+- Proseguire dallo stop voluto del probe esistente sulla Close del DOS.
+  Il primo comportamento nativo non risolto è il setup grafico che porta
+  alla schermata del party. Usare il checkpoint originale al frame 2.900
+  come riferimento per lo schermo e controllare lo stato guest in punti di
+  esecuzione equivalenti. Il probe ARM64 esistente verifica il confine del
+  caricamento.
+- Usare la creazione del party e l'ingresso in `bcdft` come milestone di
+  integrazione. Proseguire con input reale, audio, progressione nel
+  dungeon, salvataggi, ricaricamenti e finale. Riportare i risultati
+  significativi e le prime divergenze. Fermarsi solo per un blocco
+  concreto che richieda l'intervento di Daniele, indicando l'ultimo
+  controllo riuscito e da dove ripartire.

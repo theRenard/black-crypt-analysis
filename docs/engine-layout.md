@@ -1,58 +1,65 @@
-# Engine layout: C game logic and the assembly hardware layer
+# Struttura del motore: logica di gioco in C e layer hardware in assembly
 
-Static survey of the unpacked `bcdft` engine image
-(`inputs/bootstrap/relocated.bin`, 166,676 bytes, base `$21000`).
-Reproduce with `python3 scripts/engine-survey.py`. The image comes from
-the synthetic bootstrap run and has not yet been compared with PUAE memory.
+> I termini tecnici sono spiegati nel [glossario](glossario.md).
 
-## Layout
+Analisi statica dell'immagine del motore `bcdft` decompressa
+(`inputs/bootstrap/relocated.bin`, 166.676 byte, base `$21000`).
+Si riproduce con `python3 scripts/engine-survey.py`. L'immagine proviene
+dall'esecuzione sintetica del bootstrap e non è ancora stata confrontata
+con la memoria di PUAE.
 
-| Range | Content |
+## Struttura
+
+| Intervallo | Contenuto |
 | --- | --- |
-| `$21000`–`$3b710` | Compiled C: 198 `LINK` prologues. 98 are reached by static flow; the rest are presumably called through function pointers. |
-| `$3b710`–`$3eae4` | Strings and tables (90% printable): item names, messages. |
-| `$3eae4`–`$49b14` | Hand-written assembly: register arguments, `MOVEM` prologues, `A6 = $DFF000`. |
+| `$21000`–`$3b710` | C compilato: 198 prologhi `LINK`. 98 sono raggiunti dal flusso statico; gli altri sono presumibilmente chiamati tramite puntatori a funzione. |
+| `$3b710`–`$3eae4` | Stringhe e tabelle (90% stampabili): nomi degli oggetti, messaggi. |
+| `$3eae4`–`$49b14` | Assembly scritto a mano: argomenti nei registri, prologhi `MOVEM`, `A6 = $DFF000`. |
 
-This matches Rick Johnson's 2003 description: game logic in C, with
-Ben Gokey's 68000 layer for drawing, blitting and sound.
+Corrisponde alla descrizione di Rick Johnson del 2003: logica di gioco in
+C, con il layer 68000 di Ben Gokey per disegno, blitting e suono.
 
-## The hardware layer
+## Il layer hardware
 
-- **Takeover:** `$3eed0` saves the OS state, disables interrupts and DMA,
-  installs its own level 2 and 3 vectors and sets up the CIA. `$3ef7a`
-  restores everything.
-- **Frame interrupt:** `$3f928` runs 11 tasks every vertical blank,
-  chained with `PEA`/`RTS`. They handle copper list updates, palette,
-  input (CIA, mouse), timers and audio.
-- **Audio:** `$3fef0` starts samples on the 4 Paula channels from a
-  per-channel trigger table. It looks like sound effects, not a music player.
-- **Blitter:** 294 register writes across about 25 routines. These draw
-  walls, objects, sprites and text.
-- **Input:** `$407dc` reads the fire button; `$404e2` and `$40008` handle
-  keyboard and mouse.
+- **Takeover:** `$3eed0` salva lo stato del sistema operativo, disabilita
+  interrupt e DMA, installa i propri vettori di livello 2 e 3 e configura
+  le CIA. `$3ef7a` ripristina tutto.
+- **Interrupt di frame:** `$3f928` esegue 11 task a ogni vertical blank,
+  concatenati con `PEA`/`RTS`. Gestiscono aggiornamenti della copper list,
+  palette, input (CIA, mouse), timer e audio.
+- **Audio:** `$3fef0` avvia campioni sui 4 canali di Paula a partire da
+  una tabella di trigger per canale. Sembrano effetti sonori, non un
+  player musicale.
+- **Blitter:** 294 scritture di registri in circa 25 routine. Disegnano
+  muri, oggetti, sprite e testo.
+- **Input:** `$407dc` legge il pulsante di fuoco; `$404e2` e `$40008`
+  gestiscono tastiera e mouse.
 
-## Interface figures
+## Numeri dell'interfaccia
 
-| Measure | Value |
+| Misura | Valore |
 | --- | --- |
-| Assembly routines reached | 207 (6,298 instructions) |
-| Assembly entry points called from C | 120 |
-| Routines touching hardware directly | 39 (2,112 instructions) |
-| Hardware accesses | blitter 294, DMA/interrupt 59, CIA 10, copper 5, audio 1 block |
+| Routine assembly raggiunte | 207 (6.298 istruzioni) |
+| Entry point assembly chiamati dal C | 120 |
+| Routine che accedono direttamente all'hardware | 39 (2.112 istruzioni) |
+| Accessi all'hardware | blitter 294, DMA/interrupt 59, CIA 10, copper 5, audio 1 blocco |
 
-## Consequence for the port
+## Conseguenze per il port
 
-Only the 39 hardware routines need a macOS replacement. They split into
-five families: blitter drawing, display (copper, palette, bitplanes),
-audio triggers, input and interrupt/timing. Everything else, the C logic
-and the assembly that only computes, can go through automatic translation.
+Solo le 39 routine hardware richiedono un sostituto per macOS. Si
+dividono in cinque famiglie: disegno col blitter, display (copper,
+palette, bitplane), trigger audio, input e interrupt/timing. Tutto il
+resto, cioè la logica in C e l'assembly che si limita a calcolare, può
+passare per la traduzione automatica.
 
-The 120 C→assembly entry points are the boundary to trace in PUAE:
-argument registers, buffers and effects on the screen.
+I 120 entry point C→assembly sono il confine da tracciare in PUAE:
+registri degli argomenti, buffer ed effetti sullo schermo.
 
-## Open points
+## Punti aperti
 
-- The ~100 C functions not reached statically: find the pointer tables.
-- The 12 undecodable words reached by flow: probably data after
-  jump tables in the assembly region.
-- The other modules (`bcdfp` party creation, `bcdfu`) need the same survey.
+- Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
+  puntatori.
+- Le 12 word non decodificabili raggiunte dal flusso: probabilmente dati
+  dopo le jump table nella regione assembly.
+- Gli altri moduli (`bcdfp` creazione del party, `bcdfu`) richiedono la
+  stessa analisi.

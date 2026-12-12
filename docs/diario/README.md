@@ -1,10 +1,12 @@
 # Diario del port di Black Crypt
 
-Un file per giornata di lavoro, con nome `AAAA-MM-GG.md`. Ogni voce
-spiega cosa abbiamo fatto, perché, cosa abbiamo scoperto e da dove si
-riparte. I dettagli tecnici stabili restano in `docs/`; il diario
-racconta il percorso.
+Una voce per ogni tappa del lavoro. Ogni voce spiega cosa abbiamo
+fatto, perché, cosa abbiamo scoperto e da dove si riparte. I dettagli
+tecnici stabili restano in `docs/`; il diario racconta il percorso. I termini tecnici sono spiegati nel
+[glossario](../glossario.md).
 
-| Data | Tema |
+Il nome dei file serve solo a tenere le voci in ordine.
+
+| Voce | Tema |
 | --- | --- |
-| [2026-12-12](2026-12-12.md) | Rimessa in discussione del progetto, analisi del motore, nuovo piano, mappa delle routine di disegno |
+| [Ha senso? Sì, ma cambiando strada](2026-12-12.md) | Rimessa in discussione del progetto, analisi del motore, nuovo piano, mappa delle routine di disegno |
