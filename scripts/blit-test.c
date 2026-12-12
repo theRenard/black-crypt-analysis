@@ -1,7 +1,7 @@
-/* Prova isolata del blitter funzionale del runtime con i parametri del blit
- * della striscia sinistra ($07be16): A=maschera, B=immagine, C=D=sfondo,
- * moduli A/B = -2, C/D = 36, maschera ultima word = 0, minterm $CA, 140 righe
- * larghe 2 word. Confronta con il modello (A&B)|(~A&C) calcolato a parte. */
+/* Isolated test of the runtime's functional blitter with the parameters of the
+ * left-strip blit ($07be16): A=mask, B=image, C=D=background,
+ * A/B modulos = -2, C/D = 36, last-word mask = 0, minterm $CA, 140 rows
+ * 2 words wide. Compares against the separately computed model (A&B)|(~A&C). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,11 +36,11 @@ int main(int argc, char **argv) {
     for (int r = 0; r < 140; r++)
         for (int k = 0; k < 4; k++)
             if (MEM[D + 40 * r + k] != expect[r][k]) bad++;
-    printf("byte diversi dal modello: %d su 560\n", bad);
-    printf("riga 0: %02x%02x%02x%02x (atteso %02x%02x%02x%02x)\n", MEM[D], MEM[D + 1], MEM[D + 2], MEM[D + 3],
+    printf("bytes differing from the model: %d of 560\n", bad);
+    printf("row 0: %02x%02x%02x%02x (expected %02x%02x%02x%02x)\n", MEM[D], MEM[D + 1], MEM[D + 2], MEM[D + 3],
            expect[0][0], expect[0][1], expect[0][2], expect[0][3]);
     for (int r = 0; r < 6; r++)
-        printf("riga %d: %02x%02x%02x%02x (atteso %02x%02x%02x%02x)\n", r, MEM[D + 40 * r], MEM[D + 40 * r + 1],
+        printf("row %d: %02x%02x%02x%02x (expected %02x%02x%02x%02x)\n", r, MEM[D + 40 * r], MEM[D + 40 * r + 1],
                MEM[D + 40 * r + 2], MEM[D + 40 * r + 3], expect[r][0], expect[r][1], expect[r][2], expect[r][3]);
     return bad != 0;
 }

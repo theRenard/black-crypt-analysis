@@ -1,18 +1,18 @@
 #!/bin/sh
-# Compila il frontend SDL2 sul motore tradotto e lo avvia.
+# Builds the SDL2 frontend on top of the translated engine and runs it.
 #
-#   sh scripts/build-sdl.sh                 apre la finestra (frecce: girano, R ridisegna, Esc esce)
+#   sh scripts/build-sdl.sh                 opens the window (arrows: turn, R: redraw, Esc: quit)
 #   sh scripts/build-sdl.sh --screenshot out.bmp --turn 1
 #
-# Compila senza ottimizzazioni (-O0: 8 secondi, il gioco gira comunque a 50 quadri al secondo); OPT=-O1 per ottimizzare (circa 8 minuti).
-# Prima serve `sh scripts/translate-engine.sh` (crea inputs/engine/engine.c e stubs.c).
-# Richiede SDL2 (macOS: brew install sdl2; Linux: libsdl2-dev; Windows: MSYS2 mingw-w64-sdl2).
+# Builds without optimisation (-O0: 8 seconds, the game still runs at 50 frames per second); OPT=-O1 to optimise (about 8 minutes).
+# Requires `sh scripts/translate-engine.sh` to have run first (it creates inputs/engine/engine.c and stubs.c).
+# Requires SDL2 (macOS: brew install sdl2; Linux: libsdl2-dev; Windows: MSYS2 mingw-w64-sdl2).
 set -eu
 cd "$(dirname "$0")/.."
 out=inputs/engine
 session=inputs/checkpoints/dungeon-mem
 if [ ! -f "$out/stubs.c" ]; then
-    echo "manca $out/stubs.c: lancia prima sh scripts/translate-engine.sh" >&2
+    echo "missing $out/stubs.c: run sh scripts/translate-engine.sh first" >&2
     exit 1
 fi
 # shellcheck disable=SC2046

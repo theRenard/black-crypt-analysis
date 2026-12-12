@@ -1,12 +1,12 @@
-# Checkpoint PUAE e memoria guest
+# PUAE checkpoints and guest memory
 
-> I termini tecnici sono spiegati nel [glossario](glossario.md).
+> Technical terms are explained in the [glossary](glossary.md).
 
-## Riprendere la creazione dei personaggi
+## Resuming character creation
 
-Il replay degli input raggiunge la schermata originale di Character Generation a
-2.900 frame. Catturala in una directory nuova usando le directory di riferimento
-`system/` e `save/` del replay del dungeon.
+The input replay reaches the original Character Generation screen at
+2,900 frames. Capture it in a new directory using the `system/` and `save/`
+reference directories of the dungeon replay.
 
 ```sh
 party=$(mktemp -d inputs/checkpoints/party-state.XXXXXXXX)
@@ -17,12 +17,12 @@ python3 scripts/reference.py session 'Black Crypt.lha' \
 sh scripts/play-macos.sh --checkpoint "$party/party.state" "$party"
 ```
 
-La cattura include il frame originale, i registri della CPU e i due
-intervalli di memoria. Una nuova esecuzione headless di PUAE ha ripristinato la schermata
-di Character Generation e RetroArch ha registrato un ripristino riuscito su macOS.
+The capture includes the original frame, the CPU registers and the two
+memory ranges. A new headless PUAE run restored the Character Generation
+screen, and RetroArch recorded a successful restore on macOS.
 
-Per confrontare ripristini indipendenti, esegui quanto segue due volte. Ogni esecuzione
-usa la propria copia della directory di salvataggio del checkpoint.
+To compare independent restores, run the following twice. Each run
+uses its own copy of the checkpoint's save directory.
 
 ```sh
 restored=$(mktemp -d inputs/checkpoints/party-restored.XXXXXXXX)
@@ -32,34 +32,34 @@ python3 scripts/reference.py session 'Black Crypt.lha' \
     --memory 0:0x100000 --memory 0x980000:0x80000
 ```
 
-Nel test registrato, le due esecuzioni ripristinate coincidevano su tutti i 206.640 pixel
-RGB, sui registri della CPU e su entrambi i dump di memoria. Il frame ripristinato e
-il frame catturato prima del salvataggio differivano di 270 pixel. Confronta le esecuzioni
-allo stesso offset di frame dopo il ripristino.
+In the recorded test, the two restored runs matched on all 206,640 RGB
+pixel values, on the CPU registers and on both memory dumps. The restored frame and
+the frame captured before saving differed by 270 pixels. Compare runs
+at the same frame offset after the restore.
 
-## Riprendere il dungeon registrato
+## Resuming the recorded dungeon
 
-Il checkpoint locale è `inputs/checkpoints/dungeon.state`. Contiene
-lo stato macchina serializzato di PUAE. Tieni insieme a esso il `.state.json`
-associato e la directory del checkpoint. Il gioco scrive anche normali file Amiga,
-che il launcher copia in una directory di sessione RetroArch separata.
+The local checkpoint is `inputs/checkpoints/dungeon.state`. It contains
+the serialized PUAE machine state. Keep the associated `.state.json`
+and the checkpoint directory together with it. The game also writes ordinary Amiga files,
+which the launcher copies into a separate RetroArch session directory.
 
 ```sh
 sh scripts/play-macos.sh --checkpoint inputs/checkpoints/dungeon.state \
     inputs/checkpoints/original
 ```
 
-Questo carica il checkpoint in RetroArch usando core, ROM e
-archivio del gioco locali. Apre una sessione isolata con i propri file di salvataggio e
-log. Il launcher verifica i valori SHA-256 di core e archivio registrati al
-momento della cattura. Lo stato macchina grezzo è legato alla build di PUAE usata qui.
+This loads the checkpoint in RetroArch using the local core, ROMs and
+game archive. It opens an isolated session with its own save files and
+logs. The launcher verifies the SHA-256 values of the core and archive recorded at
+capture time. The raw machine state is tied to the PUAE build used here.
 
-## Cattura e ispezione
+## Capture and inspection
 
-L'esempio usa il core e le directory di riferimento indicate nel README.
-Parti da una `inputs/checkpoints/original/` nuova che contenga il
-contenuto di riferimento di `system/` e una directory `save/` con i file
-di supporto di WHDLoad. Esegui il replay degli input per l'archivio locale.
+The example uses the core and the reference directories given in the README.
+Start from a fresh `inputs/checkpoints/original/` that contains the
+reference contents of `system/` and a `save/` directory with the WHDLoad
+support files. Replay the inputs for the local archive.
 
 ```sh
 python3 scripts/reference.py session 'Black Crypt.lha' \
@@ -69,20 +69,20 @@ python3 scripts/reference.py session 'Black Crypt.lha' \
     --memory 0:0x100000 --memory 0x980000:0x80000
 ```
 
-Il dump `memory-000000-100000.bin` copre il primo MiB di memoria
-guest. `memory-980000-80000.bin` copre l'intervallo che contiene il
-programma padre, le librerie e lo stato dei processi in questa esecuzione di riferimento.
-`session-registers.json` contiene il program counter e D0–D7/A0–A7,
-e `session.png` è il frame. In Ghidra usa un loader raw con
-l'indirizzo iniziale presente nel nome del file di memoria come base. Per dare
-un'occhiata veloce all'entry del padre nel dump alto:
+The `memory-000000-100000.bin` dump covers the first MiB of guest
+memory. `memory-980000-80000.bin` covers the range that contains the
+parent program, the libraries and the process state in this reference run.
+`session-registers.json` contains the program counter and D0–D7/A0–A7,
+and `session.png` is the frame. In Ghidra use a raw loader with
+the starting address present in the memory file name as the base. For a
+quick look at the parent's entry in the high dump:
 
 ```sh
 xxd -s 0x5dec0 -l 64 inputs/checkpoints/original/memory-980000-80000.bin
 ```
 
-Usa una directory di output nuova con copie sia di `system/` sia di `save/`
-del checkpoint prima di ricaricare con il driver headless.
+Use a new output directory with copies of both the checkpoint's `system/` and
+`save/` before reloading with the headless driver.
 
 ```sh
 mkdir -p inputs/checkpoints/resumed
@@ -93,21 +93,21 @@ python3 scripts/reference.py session 'Black Crypt.lha' \
     --frames 12 --memory 0:0x100000 --memory 0x980000:0x80000
 ```
 
-Le righe di input sono `[first_frame, end_frame, device, key, value]`. Il
-frame finale è escluso. I numeri di frame sono relativi all'esecuzione e partono
-da zero in una sessione ripristinata. Il mouse è il device 2. I tasti 0, 1 e 2
-sono il delta orizzontale, il delta verticale e il pulsante sinistro.
+The input rows are `[first_frame, end_frame, device, key, value]`. The
+end frame is excluded. Frame numbers are relative to the run and start
+from zero in a restored session. The mouse is device 2. Keys 0, 1 and 2
+are the horizontal delta, the vertical delta and the left button.
 
-L'immagine del dungeon coincideva byte per byte dopo il ripristino e l'esecuzione di
-12 frame senza input. Un secondo controllo ha ripristinato lo stesso stato in due
-processi nuovi, ha applicato un identico movimento del mouse ed eseguito 30
-frame. I due screenshot risultanti, gli snapshot dei registri della CPU ed entrambi
-i dump di memoria coincidevano byte per byte. L'immagine dopo il movimento differiva
-da quella del checkpoint originale. Questo verifica la ripetibilità del replay
-per il percorso testato. La parità completa di CPU/RAM a ogni checkpoint tra PUAE
-e codice nativo resta un controllo di accettazione separato.
+The dungeon image matched byte for byte after restoring and running
+12 frames with no input. A second check restored the same state in two
+new processes, applied an identical mouse movement and ran 30
+frames. The two resulting screenshots, the CPU register snapshots and both
+memory dumps matched byte for byte. The image after the movement differed
+from that of the original checkpoint. This verifies the repeatability of the replay
+for the tested path. Full CPU/RAM parity at every checkpoint between PUAE
+and native code remains a separate acceptance check.
 
-Il probe nativo dell'avvio e dell'handshake del party si esegue con
-`sh scripts/probe-main.sh`. Vedi il [trace dell'avvio e la mappatura degli hunk](amiga-research.md)
-per il percorso nativo attuale e per i punti in cui l'originale e il probe usano
-indirizzi guest diversi.
+The native startup and party handshake probe runs with
+`sh scripts/probe-main.sh`. See the [startup trace and hunk mapping](amiga-research.md)
+for the current native path and for the points where the original and the probe use
+different guest addresses.

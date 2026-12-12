@@ -1,17 +1,17 @@
 #!/bin/sh
-# Traduce in C il motore (bcdft) così come sta in PUAE nel checkpoint del dungeon.
+# Translate the engine (bcdft) to C, as it sits in PUAE in the dungeon checkpoint.
 #
 #   sh scripts/translate-engine.sh
 #
-# Produce inputs/engine/engine.c. Prima serve la RAM del checkpoint
-# (vedi docs/engine-layout.md, "Confronto con PUAE"): lo script la crea se manca.
+# Produces inputs/engine/engine.c. It first needs the checkpoint RAM
+# (see docs/engine-layout.md, "Comparison with PUAE"): the script creates it if missing.
 set -eu
 cd "$(dirname "$0")/.."
 arek=${AREK:-ghidra/arek-env/bin/arek}
 out=inputs/engine
 session=inputs/checkpoints/dungeon-mem
-lo=0x57100     # base del motore in PUAE
-hi=0x7fc14     # fine del codice
+lo=0x57100     # engine base in PUAE
+hi=0x7fc14     # end of the code
 mkdir -p "$out"
 
 if [ ! -f "$session/memory-000000-200000.bin" ]; then
@@ -23,7 +23,7 @@ if [ ! -f "$session/memory-000000-200000.bin" ]; then
 fi
 cp "$session/memory-000000-200000.bin" "$out/ram.bin"
 
-# Punti di ingresso: ogni prologo LINK, più i puntatori a codice trovati da `arek roots`.
+# Entry points: every LINK prologue, plus the code pointers found by `arek roots`.
 "$arek" roots "$out/ram.bin" --base 0 --lo $lo --hi $hi --json "$out/roots.json" >/dev/null
 python3 -I - "$out" $lo $hi <<'PY'
 import json, sys
@@ -41,15 +41,15 @@ recomp() {
         --jtab 7c7ce:7c86c:12:4:bra "$@"
 }
 
-# Si traduce a passaggi: ogni rifiuto di `arek recomp` elenca le frontiere (switch,
-# chiamate dinamiche, librerie) che engine-flow.py risolve prima del passaggio dopo.
+# Translation proceeds in passes: each refusal from `arek recomp` lists the frontiers (switches,
+# dynamic calls, libraries) that engine-flow.py resolves before the next pass.
 rm -f "$out/flow-args.txt"
 printf -- '--indirect\n--dynamic\n--stub\n' > "$out/flow-args.txt"
 pass=0
 translate_passes() {
     while :; do
         pass=$((pass + 1))
-        [ "$pass" -le 20 ] || { echo "troppi passaggi: mi fermo" >&2; exit 1; }
+        [ "$pass" -le 20 ] || { echo "too many passes: stopping" >&2; exit 1; }
         indirect=$(sed -n 1p "$out/flow-args.txt")
         dynamic=$(sed -n 2p "$out/flow-args.txt")
         stubs=$(sed -n 3p "$out/flow-args.txt")
@@ -57,7 +57,7 @@ translate_passes() {
         for name in $(echo "$stubs" | grep -o 'lib_m[0-9]*'); do
             declare="$declare extern void $name(M68 *m);"
         done
-        # Le variabili sono volutamente senza virgolette: sono liste di argomenti.
+        # The variables are deliberately unquoted: they are argument lists.
         # shellcheck disable=SC2086
         if recomp $indirect $dynamic $stubs --declare "$declare;" \
                 --refusals "$out/frontiers.json" -o "$out/engine.c" >"$out/recomp.log" 2>&1; then
@@ -69,27 +69,27 @@ translate_passes() {
     done
 }
 translate_passes
-# Molti ingressi trovati da `arek roots` sono etichette di case dentro un'altra funzione: tradotti
-# a parte duplicano il codice. Si tolgono (vedi prune-roots.py) e si traduce di nuovo.
+# Many entries found by `arek roots` are case labels inside another function: translated
+# separately they duplicate the code. They are removed (see prune-roots.py) and translation is run again.
 python3 -I scripts/prune-roots.py "$out/engine.c" "$out/ram.bin" "$out/roots.txt" "$out/roots-pruned.txt" $lo $hi
 mv "$out/roots-pruned.txt" "$out/roots.txt"
 translate_passes
-# Il runtime del kit maschera i puntatori del blitter a 19 bit (512 KB di chip RAM, OCS):
-# qui la chip RAM è da 2 MB, quindi la maschera segue MEMSZ. Senza, ogni blit con sorgente
-# o destinazione sopra 512 KB legge e scrive nel posto sbagliato.
+# The kit's runtime masks blitter pointers to 19 bits (512 KB of chip RAM, OCS):
+# here chip RAM is 2 MB, so the mask follows MEMSZ. Without this, every blit whose source
+# or destination is above 512 KB reads and writes the wrong place.
 python3 -I - "$out/engine.c" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path).read()
 old = "& 0x7fffeu;   /* DMA ignores bit 0 */"
 if old not in text:
-    raise SystemExit("maschera dei puntatori del blitter non trovata: il kit è cambiato?")
+    raise SystemExit("blitter pointer mask not found: has the kit changed?")
 open(path, "w").write(text.replace(old, "& (MEMSZ - 2u);   /* DMA ignores bit 0 */", 1))
 PY
-echo "tradotto in $pass passaggi"
+echo "translated in $pass passes"
 wc -l "$out/engine.c"
 
-# Compilazione e prova di collegamento (carica la RAM del checkpoint nel motore tradotto).
+# Compile and link test (loads the checkpoint RAM into the translated engine).
 ${CC:-cc} -std=c11 ${OPT:--O0} -c "$out/engine.c" -o "$out/engine.o"
 {
     echo '#include "../../scripts/engine-stubs.h"'
@@ -98,7 +98,7 @@ ${CC:-cc} -std=c11 ${OPT:--O0} -c "$out/engine.c" -o "$out/engine.o"
 ${CC:-cc} -std=c11 ${OPT:--O0} "$out/engine.o" "$out/stubs.c" scripts/engine-smoke.c -o "$out/engine-smoke"
 "$out/engine-smoke" "$out/ram.bin"
 
-# Primo frame del dungeon: disegna la vista con il motore tradotto e la confronta con PUAE.
+# First dungeon frame: draws the view with the translated engine and compares it with PUAE.
 ${CC:-cc} -std=c11 ${OPT:--O0} -I"$out" scripts/engine-frame.c "$out/stubs.c" -o "$out/engine-frame"
 (cd "$out" && ./engine-frame ram.bin "../checkpoints/dungeon-mem/memory-980000-80000.bin" 1) || true
 python3 scripts/frame-image.py "$out" "$session" "$out/frame-compare.png"

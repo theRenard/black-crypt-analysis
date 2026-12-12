@@ -1,63 +1,63 @@
-# Struttura del motore: logica di gioco in C e layer hardware in assembly
+# Engine structure: game logic in C and a hardware layer in assembly
 
-> I termini tecnici sono spiegati nel [glossario](glossario.md).
+> Technical terms are explained in the [glossary](glossary.md).
 
-Analisi statica dell'immagine del motore `bcdft` decompressa
-(`inputs/bootstrap/relocated.bin`, 166.676 byte, base `$21000`).
-Si riproduce con `python3 scripts/engine-survey.py`. L'immagine proviene
-dall'esecuzione sintetica del bootstrap ed è stata confrontata con la
-memoria di PUAE (vedi [Confronto con PUAE](#confronto-con-puae)).
+Static analysis of the decompressed `bcdft` engine image
+(`inputs/bootstrap/relocated.bin`, 166,676 bytes, base `$21000`).
+Reproduce with `python3 scripts/engine-survey.py`. The image comes from
+the synthetic run of the bootstrap and was compared against PUAE's
+memory (see [Comparison with PUAE](#comparison-with-puae)).
 
-## Struttura
+## Structure
 
-| Intervallo | Contenuto |
+| Range | Contents |
 | --- | --- |
-| `$21000`–`$3b710` | C compilato: 198 prologhi `LINK`. 98 sono raggiunti dal flusso statico; gli altri sono presumibilmente chiamati tramite puntatori a funzione. |
-| `$3b710`–`$3eae4` | Stringhe e tabelle (90% stampabili): nomi degli oggetti, messaggi. |
-| `$3eae4`–`$49b14` | Assembly scritto a mano: argomenti nei registri, prologhi `MOVEM`, `A6 = $DFF000`. |
+| `$21000`–`$3b710` | Compiled C: 198 `LINK` prologues. 98 are reached by the static flow; the others are presumably called through function pointers. |
+| `$3b710`–`$3eae4` | Strings and tables (90% printable): object names, messages. |
+| `$3eae4`–`$49b14` | Hand-written assembly: arguments in registers, `MOVEM` prologues, `A6 = $DFF000`. |
 
-Corrisponde alla descrizione di Rick Johnson del 2003: logica di gioco in
-C, con il layer 68000 di Ben Gokey per disegno, blitting e suono.
+It matches Rick Johnson's 2003 description: game logic in
+C, with Ben Gokey's 68000 layer for drawing, blitting and sound.
 
-## Il layer hardware
+## The hardware layer
 
-- **Takeover:** `$3eed0` salva lo stato del sistema operativo, disabilita
-  interrupt e DMA, installa i propri vettori di livello 2 e 3 e configura
-  le CIA. `$3ef7a` ripristina tutto.
-- **Interrupt di frame:** `$3f928` esegue 11 task a ogni vertical blank,
-  concatenati con `PEA`/`RTS`. Gestiscono aggiornamenti della copper list,
-  palette, input (CIA, mouse), timer e audio.
-- **Audio:** `$3fef0` avvia campioni sui 4 canali di Paula a partire da
-  una tabella di trigger per canale. Sembrano effetti sonori, non un
-  player musicale.
-- **Blitter:** 294 scritture di registri in circa 25 routine. Disegnano
-  muri, oggetti, sprite e testo.
-- **Input:** `$407dc` legge il pulsante di fuoco; `$404e2` e `$40008`
-  gestiscono tastiera e mouse.
+- **Takeover:** `$3eed0` saves the operating system state, disables
+  interrupts and DMA, installs its own level 2 and 3 vectors and configures
+  the CIAs. `$3ef7a` restores everything.
+- **Frame interrupt:** `$3f928` runs 11 tasks on every vertical blank,
+  chained with `PEA`/`RTS`. They handle copper list updates,
+  palette, input (CIA, mouse), timers and audio.
+- **Audio:** `$3fef0` starts samples on Paula's 4 channels from
+  a per-channel trigger table. They look like sound effects, not a music
+  player.
+- **Blitter:** 294 register writes in about 25 routines. They draw
+  walls, objects, sprites and text.
+- **Input:** `$407dc` reads the fire button; `$404e2` and `$40008`
+  handle keyboard and mouse.
 
-## Numeri dell'interfaccia
+## Interface numbers
 
-| Misura | Valore |
+| Measure | Value |
 | --- | --- |
-| Routine assembly raggiunte | 207 (6.298 istruzioni) |
-| Entry point assembly chiamati dal C | 120 |
-| Routine che accedono direttamente all'hardware | 39 (2.112 istruzioni) |
-| Accessi all'hardware | blitter 294, DMA/interrupt 59, CIA 10, copper 5, audio 1 blocco |
+| Assembly routines reached | 207 (6,298 instructions) |
+| Assembly entry points called from C | 120 |
+| Routines that access the hardware directly | 39 (2,112 instructions) |
+| Hardware accesses | blitter 294, DMA/interrupt 59, CIA 10, copper 5, audio 1 block |
 
-## Conseguenze per il port
+## Consequences for the port
 
-Solo le 39 routine hardware richiedono un sostituto per macOS. Si
-dividono in cinque famiglie: disegno col blitter, display (copper,
-palette, bitplane), trigger audio, input e interrupt/timing. Tutto il
-resto, cioè la logica in C e l'assembly che si limita a calcolare, può
-passare per la traduzione automatica.
+Only the 39 hardware routines need a replacement for macOS. They
+fall into five families: blitter drawing, display (copper,
+palette, bitplanes), audio triggers, input and interrupts/timing. Everything
+else, that is the C logic and the assembly that merely computes, can
+go through automatic translation.
 
-I 120 entry point C→assembly sono il confine da tracciare in PUAE:
-registri degli argomenti, buffer ed effetti sullo schermo.
+The 120 C→assembly entry points are the boundary to trace in PUAE:
+argument registers, buffers and effects on the screen.
 
-## Confronto con PUAE
+## Comparison with PUAE
 
-Si riproduce così, partendo dal checkpoint del dungeon
+Reproduce it like this, starting from the dungeon checkpoint
 ([workflow](checkpoints.md)):
 
 ```sh
@@ -69,156 +69,156 @@ python3 scripts/reference.py session 'Black Crypt.lha' --out $d \
 python3 scripts/compare-engine.py $d
 ```
 
-- Nel checkpoint il motore sta a `$057100`, non a `$021000`: tutti gli
-  indirizzi assoluti del probe sono spostati di `$36100`.
-- Il 97,08% dei byte coincide. Le differenze sono rilocazioni a 32 bit
-  (indirizzo + `$36100`), 81 byte nel C con lo schema `$08` → `$00` e
-  1.504 byte nell'assembly, in gruppi (il più grande: 1.400 byte a
+- In the checkpoint the engine is at `$057100`, not at `$021000`: all the
+  absolute addresses of the probe are shifted by `$36100`.
+- 97.08% of the bytes match. The differences are 32-bit relocations
+  (address + `$36100`), 81 bytes in the C with the `$08` → `$00` pattern and
+  1,504 bytes in the assembly, in groups (the largest: 1,400 bytes at
   `$4323c`).
-- Gli 81 byte nel C sono sempre la word di estensione di una `move.l
-  (d,a0,d0.w)`, dove il bit 11 (indice long) è spento in PUAE: sembra una
-  patch dello slave WHDLoad (l'indice usa solo la word bassa). Da
-  confermare leggendo lo slave.
-- I gruppi nell'assembly sembrano variabili scritte a runtime dentro
-  l'immagine, non codice modificato. Da confermare.
-- Testi: nessuna differenza.
+- The 81 bytes in the C are always the extension word of a `move.l
+  (d,a0,d0.w)`, where bit 11 (long index) is cleared in PUAE: it looks like a
+  WHDLoad slave patch (the index uses only the low word). To be
+  confirmed by reading the slave.
+- The groups in the assembly look like variables written at runtime inside
+  the image, not modified code. To be confirmed.
+- Texts: no differences.
 
-Conseguenza: per il port va usata l'immagine **come è in PUAE** (con le
-patch), non quella sintetica, oppure applicare le patch.
+Consequence: for the port, use the image **as it is in PUAE** (with the
+patches), not the synthetic one, or apply the patches.
 
-## Traduzione in C
+## Translation to C
 
-`sh scripts/translate-engine.sh` traduce il motore **come sta in PUAE**
-(`$057100`–`$07fc14`, con le patch) in `inputs/engine/engine.c` con
-`arek recomp`. Lo script lavora a passaggi: ogni rifiuto di `arek recomp`
-elenca le frontiere, `scripts/engine-flow.py` le risolve e si ripete.
+`sh scripts/translate-engine.sh` translates the engine **as it is in PUAE**
+(`$057100`–`$07fc14`, with the patches) into `inputs/engine/engine.c` with
+`arek recomp`. The script works in passes: every rejection by `arek recomp`
+lists the frontiers, `scripts/engine-flow.py` resolves them and the process repeats.
 
-| Frontiera | Come si risolve |
+| Frontier | How it is resolved |
 | --- | --- |
-| Switch del compilatore (`cmpi` + tabella di word + `jmp d(pc,d0)`) | 16 tabelle lette dalla RAM, passate a `--indirect` |
-| `jsr (a0)`, `jmp (a0)`, `jsr (0,a0,d0)` | 5 siti risolti a runtime (`--dynamic`) |
-| `jsr (-N,a6)` | 24 chiamate di libreria, ognuna uno stub `lib_mN` |
+| Compiler switch (`cmpi` + word table + `jmp d(pc,d0)`) | 16 tables read from RAM, passed to `--indirect` |
+| `jsr (a0)`, `jmp (a0)`, `jsr (0,a0,d0)` | 5 sites resolved at runtime (`--dynamic`) |
+| `jsr (-N,a6)` | 24 library calls, each a `lib_mN` stub |
 
-Punti di ingresso: ogni prologo `LINK` più i 783 puntatori a codice
-trovati da `arek roots` (893 in tutto).
+Entry points: every `LINK` prologue plus the 783 code pointers
+found by `arek roots` (893 in all).
 
-Risultato: 161.558 righe di C, 3 passaggi. Compila (circa 26 secondi) e si
-collega con `scripts/engine-stubs.c`, i cui stub per ora si fermano con un
-messaggio. Il runtime del kit contiene già il blitter e i registri custom:
-non serve riscriverli. `scripts/engine-smoke.c` carica la RAM del
-checkpoint e controlla il codice in memoria; **non esegue ancora nulla del
-motore**, quindi la traduzione non è verificata.
+Result: 161,558 lines of C, 3 passes. It compiles (about 26 seconds) and
+links with `scripts/engine-stubs.c`, whose stubs for now stop with a
+message. The kit's runtime already contains the blitter and the custom registers:
+there is no need to rewrite them. `scripts/engine-smoke.c` loads the checkpoint's
+RAM and checks the code in memory; **it does not yet execute anything of the
+engine**, so the translation is unverified.
 
-Gli stub condividono il numero di spostamento tra librerie (per esempio
-`-30` è `Supervisor` in exec e `Open` in dos): il runtime vero dovrà
-guardare `a6`.
+The stubs share the displacement number across libraries (for example
+`-30` is `Supervisor` in exec and `Open` in dos): the real runtime will have to
+look at `a6`.
 
-## Primo frame del dungeon
+## First dungeon frame
 
-`scripts/engine-frame.c` (compilato da `translate-engine.sh`) carica nel
-motore tradotto la RAM del checkpoint (chip e slow RAM), azzera la vista
-nel buffer di disegno e chiama `f_059e46`, la routine C che disegna la
-vista (`link a5,#-42`, un argomento word, chiama `$7a1a0` per pulire e poi
-le routine di disegno). Va chiamata con `a4 = $9e9c06` (la base dei dati
-del C, scritta da `lea $9e9c06,a4` a `$07f298`) e con uno stack valido.
+`scripts/engine-frame.c` (compiled by `translate-engine.sh`) loads the checkpoint's
+RAM (chip and slow RAM) into the translated engine, zeroes the view
+in the drawing buffer and calls `f_059e46`, the C routine that draws
+the view (`link a5,#-42`, one word argument, calls `$7a1a0` to clear and then
+the drawing routines). It must be called with `a4 = $9e9c06` (the base of the
+C data, written by `lea $9e9c06,a4` at `$07f298`) and with a valid stack.
 
-Il doppio buffer sta nelle variabili dell'assembly (`a5 = $9ebb70`, letto
-da `$077a9e`): `(1124,a5)` punta alla tabella dei plane su cui si disegna
-(`$105b0`…), `(1128,a5)` a quella visibile (`$1c130`…).
+The double buffer lives in the assembly's variables (`a5 = $9ebb70`, read
+from `$077a9e`): `(1124,a5)` points to the plane table being drawn into
+(`$105b0`…), `(1128,a5)` to the visible one (`$1c130`…).
 
-Risultato con argomento `1`, confrontando con il frame di PUAE
+Result with argument `1`, comparing with the PUAE frame
 (`python3 scripts/frame-image.py inputs/engine inputs/checkpoints/dungeon-mem OUT.png`):
 
-- la routine ritorna con lo stack bilanciato, in circa 1,17 milioni di
-  cicli;
-- **tutti i 64.000 pixel dello schermo coincidono con PUAE**: muri,
-  soffitto, pavimento, l'oggetto sul pavimento, la striscia di sinistra,
-  pannelli e barra dei personaggi (questi ultimi non sono ridisegnati da
-  questa routine, ma restano uguali);
-- il disegno usa pochi blit (36 in tutto) per le forme mascherate; il
-  grosso della vista è copiato dalla CPU.
+- the routine returns with a balanced stack, in about 1.17 million
+  cycles;
+- **all 64,000 pixels of the screen match PUAE**: walls,
+  ceiling, floor, the object on the floor, the left strip,
+  panels and character bar (the latter are not redrawn by
+  this routine, but stay the same);
+- the drawing uses few blits (36 in all) for the masked shapes; most of the
+  view is copied by the CPU.
 
-**Un errore del runtime del kit, trovato e corretto.** Nella prima
-versione mancavano l'oggetto e una striscia di 16 pixel a sinistra. Non
-erano routine non chiamate: il blitter funzionale del kit maschera i
-puntatori a 19 bit (`& 0x7fffe`, cioè 512 KB di chip RAM, come l'OCS) e
-qui la chip RAM è da 2 MB. Le forme con sorgente sopra 512 KB (qui
-`$0a0350`, `$0c2a66`) venivano lette da `$020350` e `$042a66`.
-`translate-engine.sh` sostituisce la maschera con `MEMSZ - 2`.
-`scripts/blit-test.c` ripete uno di quei blit da solo e lo confronta con
-il modello `(A&B)|(~A&C)`.
+**A bug in the kit's runtime, found and fixed.** In the first
+version the object and a 16-pixel strip on the left were missing. They
+were not uncalled routines: the kit's functional blitter masks the
+19-bit pointers (`& 0x7fffe`, i.e. 512 KB of chip RAM, like OCS)
+and here the chip RAM is 2 MB. Shapes with a source above 512 KB (here
+`$0a0350`, `$0c2a66`) were being read from `$020350` and `$042a66`.
+`translate-engine.sh` replaces the mask with `MEMSZ - 2`.
+`scripts/blit-test.c` repeats one of those blits on its own and compares it with
+the `(A&B)|(~A&C)` model.
 
-Con argomento `0` la routine non termina (resta in un'attesa, da
-capire: probabilmente un test di vertical blank o di un flag scritto da un
-interrupt che qui non gira). Il driver risponde `0` ("non gestito") a ogni
-lettura di registro custom non modellato.
+With argument `0` the routine does not terminate (it stays in a wait, to be
+understood: probably a test of vertical blank or of a flag written by an
+interrupt that does not run here). The driver answers `0` ("not handled") to every
+read of an unmodeled custom register.
 
-## Frontend SDL
+## SDL frontend
 
-`sh scripts/build-sdl.sh` compila `scripts/engine-sdl.c` (SDL2) sul motore
-tradotto e apre una finestra con la vista del dungeon. Frecce sinistra e
-destra girano il gruppo (scrivono la direzione, `a4 + 5956`) e richiamano la
-routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
---turn N` disegna un frame e salva l'immagine senza aprire la finestra.
+`sh scripts/build-sdl.sh` compiles `scripts/engine-sdl.c` (SDL2) against the translated
+engine and opens a window with the dungeon view. Left and right arrows
+turn the party (they write the direction, `a4 + 5956`) and call the
+drawing routine again, `R` redraws, `Esc` quits. With `--screenshot F.bmp
+--turn N` it draws one frame and saves the image without opening the window.
 
-- Tutto ciò che tocca il sistema passa da SDL: finestra, texture, tastiera,
-  file. Il motore tradotto non conosce macOS, quindi lo stesso codice si
-  compila su Windows e Linux con `sdl2-config`.
-- La conversione dello schermo legge i 6 plane dal buffer di disegno
-  (tabella a `(1124,a5)`) e la palette dai registri `COLORxx` della copper
-  list a `$056ee4`; l'half-bright dimezza il valore a 8 bit, come PUAE.
-- Le quattro direzioni dal checkpoint danno viste diverse e plausibili
-  (corridoio, muri, apertura buia). Non sono confrontate con PUAE: l'unico
-  riferimento pixel per pixel resta il frame del checkpoint.
-- **Non è ancora un gioco**: manca il ciclo principale, gli interrupt a
-  50 Hz, l'input del gioco vero e l'audio. La finestra chiama a mano la
-  routine di disegno.
+- Everything that touches the system goes through SDL: window, texture, keyboard,
+  files. The translated engine knows nothing about macOS, so the same code
+  compiles on Windows and Linux with `sdl2-config`.
+- The screen conversion reads the 6 planes from the drawing buffer
+  (table at `(1124,a5)`) and the palette from the `COLORxx` registers of the copper
+  list at `$056ee4`; half-bright halves the 8-bit value, like PUAE.
+- The four directions from the checkpoint give different, plausible views
+  (corridor, walls, dark opening). They are not compared with PUAE: the only
+  pixel-by-pixel reference remains the checkpoint frame.
+- **It is not yet a game**: the main loop, the 50 Hz interrupts, the
+  real game input and the audio are missing. The window calls the drawing
+  routine by hand.
 
-## Ciclo di gioco
+## Game loop
 
-- Avvio: `$057100` salta a `$07f21a` (startup C), che chiama `main` (`$06425c`) e poi `$06450c`, `$071810` (prepara la schermata del dungeon) e `$0647d8`, il dispatcher degli eventi.
-- Coda eventi: `$077024` accoda (d0 = tipo, d1 = codice; posizione del mouse da `266,a5` e `268,a5`), `$076e06` ritira. La coda sta in `318,a5`, indici in `322`, `324`, contatore in `326`. Quando è vuota il gioco aspetta a `$076e50`.
-- Comandi del pannello: tabella a `344,a5`, 10 byte per riquadro (x1, y1, x2, y2, codice a +8, maschera tasti a +9). Il click sinistro ha maschera `$20`.
-- Interrupt: `$075a28` mette in coda 11 task e li esegue a catena. Il flag di attesa dei cambi buffer è `1133,a5`.
-- Nel frontend (`engine-sdl.c`) l'handler gira ogni 14.000 istruzioni tradotte, con INTENA a `$c020`, e il passo di gioco finisce quando si arriva a `$076e50` con la coda vuota.
-- I comandi di movimento (`$064a3e`) aspettano un timer del gioco: se è occupato vanno in coda (`7868,a4`). Un passo deve durare qualche decina di quadri VBL (30 nel frontend) perché il comando parta.
-- Nella finestra il gioco avanza in tempo reale (un quadro ogni 20 ms, mai più veloce del tempo reale); con `--press right,up,up` si provano i tasti a intervalli di 1 s anche senza schermo (`SDL_VIDEODRIVER=dummy`).
-- Lo schermo da mostrare dopo un passo è il buffer visibile (`1128,a5`), non quello di disegno.
+- Startup: `$057100` jumps to `$07f21a` (C startup), which calls `main` (`$06425c`) and then `$06450c`, `$071810` (prepares the dungeon screen) and `$0647d8`, the event dispatcher.
+- Event queue: `$077024` enqueues (d0 = type, d1 = code; mouse position from `266,a5` and `268,a5`), `$076e06` dequeues. The queue is at `318,a5`, indices at `322`, `324`, counter at `326`. When it is empty the game waits at `$076e50`.
+- Panel commands: table at `344,a5`, 10 bytes per box (x1, y1, x2, y2, code at +8, key mask at +9). The left click has mask `$20`.
+- Interrupt: `$075a28` queues 11 tasks and runs them in a chain. The wait flag for buffer swaps is `1133,a5`.
+- In the frontend (`engine-sdl.c`) the handler runs every 14,000 translated instructions, with INTENA at `$c020`, and the game step ends when `$076e50` is reached with the queue empty.
+- Movement commands (`$064a3e`) wait for a game timer: if it is busy they are queued (`7868,a4`). A step must last a few tens of VBL frames (30 in the frontend) for the command to start.
+- In the window the game advances in real time (one frame every 20 ms, never faster than real time); with `--press right,up,up` keys are tried at 1 s intervals even without a screen (`SDL_VIDEODRIVER=dummy`).
+- The screen to show after a step is the visible buffer (`1128,a5`), not the drawing one.
 
 ## Audio
 
-- Task del VBL `$075ff0`: stati dei 4 canali a `$076080` (2 richiesta, 1 avvia, 0 silenzio); tabelle a `$076084` e `$076094`; banco campioni a `(40,a5)`. Richieste di suono: `$07dd64` e `$07ddee`.
-- Il frontend segue i registri AUD di Paula e mescola a 44.100 Hz stereo (canali 0 e 3 a sinistra, 1 e 2 a destra). `--wav FILE` registra, `--sound ID,VOL,CANALE` prova un suono.
+- VBL task `$075ff0`: states of the 4 channels at `$076080` (2 request, 1 start, 0 silence); tables at `$076084` and `$076094`; sample bank at `(40,a5)`. Sound requests: `$07dd64` and `$07ddee`.
+- The frontend follows Paula's AUD registers and mixes at 44,100 Hz stereo (channels 0 and 3 on the left, 1 and 2 on the right). `--wav FILE` records, `--sound ID,VOL,CHANNEL` tries a sound.
 
-## Dimensioni della traduzione
+## Translation size
 
-- `translate-engine.sh` traduce due volte: la prima con tutti gli ingressi, poi `prune-roots.py` toglie quelli che sono etichette di case dentro un'altra funzione (e senza chiamanti né puntatori) e traduce di nuovo. 427.549 righe diventano 310.726.
-- Tutto lo script dura circa 15 secondi con `-O0`; `OPT=-O1` ottimizza ma compila per circa 8 minuti.
+- `translate-engine.sh` translates twice: the first time with all the entries, then `prune-roots.py` removes those that are case labels inside another function (and have no callers or pointers) and translates again. 427,549 lines become 310,726.
+- The whole script takes about 15 seconds with `-O0`; `OPT=-O1` optimizes but takes about 8 minutes to compile.
 
-## Chiamate di libreria
+## Library calls
 
-- Gli stub `lib_mN` chiamano `amiga_call(m, N)` (frontend); `a6` dice la libreria: exec `$9d5276`, dos `$9d9cc0`, intuition `$9d8d24`, graphics `$9d6e1e` (valori di questo checkpoint).
-- Gestite: dos Open/Close/Read/Write/Seek/Lock/UnLock/DupLock/CurrentDir/IoErr/Delay; exec AllocMem/FreeMem/OpenLibrary/OldOpenLibrary/CloseLibrary. Le altre stampano "non gestita" e restituiscono 0.
-- File: letture dai salvataggi poi dai dati (`--data`, `--saves`), scritture nei salvataggi. `--selftest` prova il livello.
-- Messaggi di exec: `PutMsg` -366, `GetMsg` -372, `ReplyMsg` -378, `WaitPort` -384, con le liste delle porte nella memoria del gioco. I messaggi verso la porta del padre (`rd32(A4+7764)`) li serve `server_message`: registra il comando (`BC_TRACE=1`), scrive 6 a `msg+20` e rimanda il messaggio alla porta di risposta (`msg+14`). Comandi visti: 0, 1, 3, 8, 9, 10; il 10 ha parola e stringa (testo del pannello, solo registrato).
-- Il cambio di livello apre `TempDungeons` (serve nei salvataggi, `--saves`) e il file dati del livello (`bcdfc`).
-- Le routine che usano i file: lettura di livelli `f_06f952`, `f_074cc8`, `f_074e16`, `f_078f7e`; scritture `f_07010e` e simili; cambio livello `f_071678`.
+- The `lib_mN` stubs call `amiga_call(m, N)` (frontend); `a6` says which library: exec `$9d5276`, dos `$9d9cc0`, intuition `$9d8d24`, graphics `$9d6e1e` (values from this checkpoint).
+- Handled: dos Open/Close/Read/Write/Seek/Lock/UnLock/DupLock/CurrentDir/IoErr/Delay; exec AllocMem/FreeMem/OpenLibrary/OldOpenLibrary/CloseLibrary. The others print "not handled" and return 0.
+- Files: reads from the saves then from the data (`--data`, `--saves`), writes to the saves. `--selftest` tests the layer.
+- Exec messages: `PutMsg` -366, `GetMsg` -372, `ReplyMsg` -378, `WaitPort` -384, with the port lists in the game's memory. The messages to the parent's port (`rd32(A4+7764)`) are served by `server_message`: it logs the command (`BC_TRACE=1`), writes 6 to `msg+20` and sends the message back to the reply port (`msg+14`). Commands seen: 0, 1, 3, 8, 9, 10; 10 carries a word and a string (panel text, only logged).
+- The level change opens `TempDungeons` (needed in the saves, `--saves`) and the level's data file (`bcdfc`).
+- The routines that use files: level reading `f_06f952`, `f_074cc8`, `f_074e16`, `f_078f7e`; writes `f_07010e` and similar; level change `f_071678`.
 
-## Mappa del dungeon
+## Dungeon map
 
-- Celle: tabella a `$9e643c`, 4 byte ciascuna, indice `y*64+x`; i 12 bit bassi sono il numero dell'oggetto (0 = niente).
-- Oggetti: tabella a `$9e2d8c`, 20 byte ciascuno; byte 5 tipo, byte 7 numero collegato (non è per forza un livello), parole a +8, +12, +14, +16.
-- Posizione e direzione del gruppo: `A4+5952` è la riga (y), `A4+5954` la colonna (x), `A4+5956` la direzione. Direzioni: 0 sud (y+1), 1 est (x+1), 2 nord (y-1), 3 ovest (x-1). Prima di una correzione gli strumenti li avevano scambiati.
-- Oggetti di una cella: lista concatenata (parola a +18, 12 bit bassi). Tipo a +5: 17 muro/porta, 18 trasportatore (teletrasporto o scala), 20 variante. Per il tipo 18: parola +10 = 0 se attivo, +12 e +14 coordinate di arrivo, +16 sottotipo (2 e 3 fanno cambiare livello se il byte +7 non è zero, 4 solo sposta), byte +7 livello di destinazione.
-- La scala del livello nel checkpoint: cella x=49, y=23 (oggetto 225, destinazione livello 2). Altri trasportatori senza livello: (5,18), (37,28).
-- `engine-sdl --explore`, `--probe` e `--enter X,Y` provano senza finestra; `--go X,Y` entra nella cella e lascia lo stato per `--screenshot`.
-- Cambio di livello verificato dalla scala (49,23): arrivo in x=27, y=20, tabella delle celle cambiata.
+- Cells: table at `$9e643c`, 4 bytes each, index `y*64+x`; the low 12 bits are the object number (0 = nothing).
+- Objects: table at `$9e2d8c`, 20 bytes each; byte 5 type, byte 7 linked number (not necessarily a level), words at +8, +12, +14, +16.
+- Party position and direction: `A4+5952` is the row (y), `A4+5954` the column (x), `A4+5956` the direction. Directions: 0 south (y+1), 1 east (x+1), 2 north (y-1), 3 west (x-1). Before a fix the tools had them swapped.
+- Objects of a cell: linked list (word at +18, low 12 bits). Type at +5: 17 wall/door, 18 transporter (teleport or staircase), 20 variant. For type 18: word +10 = 0 if active, +12 and +14 arrival coordinates, +16 subtype (2 and 3 cause a level change if byte +7 is not zero, 4 only moves), byte +7 destination level.
+- The level's staircase in the checkpoint: cell x=49, y=23 (object 225, destination level 2). Other transporters without a level: (5,18), (37,28).
+- `engine-sdl --explore`, `--probe` and `--enter X,Y` test without a window; `--go X,Y` enters the cell and leaves the state for `--screenshot`.
+- Level change verified from the staircase (49,23): arrival at x=27, y=20, cell table changed.
 
-## Punti aperti
+## Open points
 
-- Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
-  puntatori.
-- Le 12 word non decodificabili raggiunte dal flusso: probabilmente dati
-  dopo le jump table nella regione assembly.
-- Gli altri moduli (`bcdfp` creazione del party, `bcdfu`) richiedono la
-  stessa analisi.
+- The ~100 C functions not reached statically: find the pointer
+  tables.
+- The 12 undecodable words reached by the flow: probably data
+  after the jump tables in the assembly region.
+- The other modules (`bcdfp` party creation, `bcdfu`) require the
+  same analysis.

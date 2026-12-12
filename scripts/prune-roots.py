@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Toglie dai punti d'ingresso quelli che non sono funzioni vere.
+"""Remove from the entry points those that are not real functions.
 
-Il traduttore produce una funzione C per ogni punto d'ingresso. Molti "ingressi" trovati
-da `arek roots` sono invece etichette di case di uno switch dentro un'altra funzione:
-tradotti a parte duplicano il codice (nel motore erano il 45% delle righe).
+The translator produces one C function per entry point. Many "entries" found
+by `arek roots` are actually case labels of a switch inside another function:
+translated separately they duplicate the code (in the engine they were 45% of the lines).
 
-Un ingresso si toglie se tutte queste cose sono vere:
-  1. la sua etichetta sta già dentro un'altra funzione tradotta;
-  2. nessun'altra funzione lo chiama direttamente;
-  3. nessuno lo usa come puntatore: né un indirizzo assoluto a 32 bit nell'immagine, né un
-     `pea` / `lea d16(pc)` che lo calcoli.
+An entry is removed if all of the following hold:
+  1. its label already lies inside another translated function;
+  2. no other function calls it directly;
+  3. nobody uses it as a pointer: neither a 32-bit absolute address in the image, nor a
+     `pea` / `lea d16(pc)` that computes it.
 
-uso: prune-roots.py engine.c ram.bin roots.txt NUOVO.txt LO HI
+usage: prune-roots.py engine.c ram.bin roots.txt NEW.txt LO HI
 """
 import collections
 import re
@@ -23,8 +23,8 @@ lo, hi = int(sys.argv[5], 0), int(sys.argv[6], 0)
 ram = open(ram_path, "rb").read()
 roots = [int(x, 16) for x in open(roots_path).read().split()]
 
-labels = collections.defaultdict(set)      # funzione -> indirizzi delle sue istruzioni
-callers = collections.defaultdict(set)     # funzione -> chiamanti diretti (altre funzioni)
+labels = collections.defaultdict(set)      # function -> addresses of its instructions
+callers = collections.defaultdict(set)     # function -> direct callers (other functions)
 current = None
 head = re.compile(r"^void (f_[0-9a-f]{6})\(M68 \*m\) \{")
 for line in open(engine_c):
@@ -50,9 +50,9 @@ for func, addrs in labels.items():
     for a in addrs:
         owners[a].add(func)
 
-# Indirizzi usati come puntatori. Un valore a 32 bit nel codice conta solo se è un operando
-# vero (dopo jsr/jmp/pea/lea assoluti o un move.l #imm) o fa parte di una tabella di
-# puntatori a codice; le parole del codice che per caso si leggono come un indirizzo no.
+# Addresses used as pointers. A 32-bit value in the code counts only if it is a real operand
+# (after absolute jsr/jmp/pea/lea or a move.l #imm) or is part of a table of
+# code pointers; code words that merely happen to read as an address do not.
 def word(a):
     return int.from_bytes(ram[a:a + 2], "big")
 
@@ -75,7 +75,7 @@ for a in range(lo, hi - 5, 2):
     if op == 0x487a or (op & 0xf1ff) == 0x41fa:
         disp = int.from_bytes(ram[a + 2:a + 4], "big", signed=True)
         pointed.add(a + 2 + disp)
-for a in range(lo, hi - 7, 2):          # tabelle: due puntatori a codice di fila
+for a in range(lo, hi - 7, 2):          # tables: two consecutive code pointers
     if is_code(long_(a)) and is_code(long_(a + 4)):
         pointed.add(long_(a))
         pointed.add(long_(a + 4))
@@ -91,4 +91,4 @@ for r in roots:
         keep.append(r)
 
 open(out_path, "w").write("".join("%x\n" % r for r in keep))
-print("ingressi: %d, tolti: %d, restano: %d" % (len(roots), len(drop), len(keep)))
+print("entries: %d, removed: %d, kept: %d" % (len(roots), len(drop), len(keep)))

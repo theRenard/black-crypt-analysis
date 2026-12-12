@@ -1,4 +1,4 @@
-name: Pubblica il sito su GitHub Pages
+name: Publish the site to GitHub Pages
 
 on:
   push:

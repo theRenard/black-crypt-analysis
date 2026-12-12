@@ -1,7 +1,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// URL e base ricavati dall'ambiente di CI (GitHub Actions o GitLab Pages).
+// URL and base derived from the CI environment (GitHub Actions or GitLab Pages).
 let site, base = '/', repoUrl, icon = 'github';
 if (process.env.GITHUB_REPOSITORY) {
   const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
@@ -22,14 +22,14 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Black Crypt',
-      description: 'Diario del port di Black Crypt (Amiga, 1992) su Apple Silicon.',
+      description: 'Journal of the Black Crypt (Amiga, 1992) port to Apple Silicon.',
       defaultLocale: 'root',
-      locales: { root: { label: 'Italiano', lang: 'it' } },
+      locales: { root: { label: 'English', lang: 'en' } },
       social: repoUrl ? [{ icon, label: icon === 'github' ? 'GitHub' : 'GitLab', href: repoUrl }] : [],
       sidebar: [
-        { label: 'Il percorso', slug: 'percorso' },
-        { label: 'Diario', items: [{ autogenerate: { directory: 'diario' } }] },
-        { label: 'Note tecniche', items: [{ autogenerate: { directory: 'note' } }] },
+        { label: 'The journey', slug: 'journey' },
+        { label: 'Journal', items: [{ autogenerate: { directory: 'diary' } }] },
+        { label: 'Technical notes', items: [{ autogenerate: { directory: 'notes' } }] },
       ],
     }),
   ],

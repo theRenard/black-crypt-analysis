@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Decodifica due schermi EHB (frame-ours.bin, frame-puae.bin: 6 plane da 8000
-byte) e scrive un PNG affiancato, con i pixel diversi in rosso nella terza metà.
+"""Decode two EHB screens (frame-ours.bin, frame-puae.bin: 6 planes of 8000
+bytes) and write a side-by-side PNG, with differing pixels in red in the third panel.
 
-Uso: python3 scripts/frame-image.py DIR_MOTORE DIR_SESSIONE OUT.png
+Usage: python3 scripts/frame-image.py ENGINE_DIR SESSION_DIR OUT.png
 
-La palette viene dalla copper list attiva del checkpoint (vedi check-ehb.py).
+The palette comes from the checkpoint's active copper list (see check-ehb.py).
 """
 import importlib.util
 import sys
@@ -44,7 +44,7 @@ def main():
                    [(255, 0, 0) if ours[y * W + x] != ref[y * W + x] else (0, 0, 0) for x in range(W)]])
     image = image.resize((W * 3 * 2, H * 2), Image.NEAREST)
     image.save(out)
-    print(sum(1 for a, b in zip(ours, ref) if a != b), "pixel diversi su", W * H)
+    print(sum(1 for a, b in zip(ours, ref) if a != b), "differing pixels out of", W * H)
 
 
 if __name__ == "__main__":

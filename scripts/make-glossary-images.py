@@ -1,7 +1,7 @@
-"""Genera le illustrazioni SVG del glossario in docs/img/.
+"""Generate the glossary SVG illustrations in docs/img/.
 
-Uso: python3 scripts/make-glossary-images.py
-Nessuna dipendenza esterna. Le immagini sono schematiche e non usano grafica del gioco.
+Usage: python3 scripts/make-glossary-images.py
+No external dependencies. The images are schematic and use no game graphics.
 """
 from pathlib import Path
 
@@ -25,7 +25,7 @@ def arrow(x1, y1, x2, y2):
 DEFS = (f"<defs><marker id='a' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='8' markerHeight='8' "
         f"orient='auto'><path d='M0,0 L10,5 L0,10 z' fill='{MUTED}'/></marker></defs>")
 
-# --- Bitplane: 3 piani di bit formano l'indice di colore di ogni pixel -------------
+# --- Bitplane: 3 bit planes form the colour index of each pixel -------------
 def bitplane():
     idx = [0, 1, 2, 3, 4, 5, 6, 7]
     pal = ['#0b0d17', '#3a4a7a', '#4f8a3c', '#8fd16a', '#a03a2a', '#d9773a', '#c9b458', '#f2ead3']
@@ -42,11 +42,11 @@ def bitplane():
     for i, v in enumerate(idx):
         body.append(f"<rect x='{480 + i*c}' y='{95}' width='{c-2}' height='{c-2}' fill='{pal[v]}' rx='3'/>")
         body.append(text(480 + i*c + (c-2)/2, 150, v, 13, color=MUTED))
-    body.append(text(480 + 4*c, 80, 'pixel sullo schermo', 14, weight='bold'))
-    body.append(text(480 + 4*c, 172, 'indice di colore = bit2·4 + bit1·2 + bit0', 12, color=MUTED))
-    body.append(text(x0 + 60 + 4*c, 34, 'un bit per pixel in ogni piano', 14, weight='bold'))
-    body.append(text(380, 248, '3 bitplane → 8 colori.  Black Crypt usa 6 bitplane → 64 colori (EHB).', 14))
-    return svg(780, 270, ''.join(body), 'Come i bitplane formano i colori')
+    body.append(text(480 + 4*c, 80, 'pixel on screen', 14, weight='bold'))
+    body.append(text(480 + 4*c, 172, 'colour index = bit2·4 + bit1·2 + bit0', 12, color=MUTED))
+    body.append(text(x0 + 60 + 4*c, 34, 'one bit per pixel in each plane', 14, weight='bold'))
+    body.append(text(380, 248, '3 bitplanes → 8 colours.  Black Crypt uses 6 bitplanes → 64 colours (EHB).', 14))
+    return svg(780, 270, ''.join(body), 'How bitplanes form colours')
 
 # --- Blitter, cookie-cut: D = (A AND B) OR (NOT A AND C) ----------------------------
 def cookie():
@@ -60,7 +60,7 @@ def cookie():
         ('A · maschera', lambda x, y: '#1f2933' if mask[y][x] == '1' else '#e4e7eb'),
         ('B · forma', shape),
         ('C · sfondo', back),
-        ('D · risultato', lambda x, y: shape(x, y) if mask[y][x] == '1' else back(x, y)),
+        ('D · result', lambda x, y: shape(x, y) if mask[y][x] == '1' else back(x, y)),
     ]
     body = [DEFS]
     for g, (label, f) in enumerate(grids):
@@ -71,11 +71,11 @@ def cookie():
                 body.append(f"<rect x='{gx + x*c}' y='{50 + y*c}' width='{c-1}' height='{c-1}' fill='{f(x, y)}'/>")
         if g < 3:
             body.append(text(gx + n*c + 28, 120, '→' if g == 2 else '+', 26, color=MUTED))
-    body.append(text(380, 212, 'Il blitter combina fino a tre sorgenti (A, B, C) e scrive in D.', 14))
-    body.append(text(380, 234, 'Con il minterm $CA: dove la maschera è piena prende la forma, altrove lascia lo sfondo.', 13, color=MUTED))
-    return svg(760, 256, ''.join(body), 'Disegno mascherato col blitter (cookie-cut)')
+    body.append(text(380, 212, 'The blitter combines up to three sources (A, B, C) and writes to D.', 14))
+    body.append(text(380, 234, 'With minterm $CA: where the mask is set it takes the shape, elsewhere it keeps the background.', 13, color=MUTED))
+    return svg(760, 256, ''.join(body), 'Masked drawing with the blitter (cookie-cut)')
 
-# --- EHB: 32 colori + 32 a metà luminosità -----------------------------------------
+# --- EHB: 32 colours + 32 at half brightness -----------------------------------------
 def ehb():
     import colorsys
     base = []
@@ -84,7 +84,7 @@ def ehb():
         s = 0.35 + 0.5 * ((i * 7) % 5) / 4
         v = 0.45 + 0.55 * ((i * 3) % 4) / 3
         r, g, b = colorsys.hsv_to_rgb(h, s, v)
-        base.append((int(r * 15), int(g * 15), int(b * 15)))   # palette Amiga: 4 bit per canale
+        base.append((int(r * 15), int(g * 15), int(b * 15)))   # Amiga palette: 4 bits per channel
     def hexc(rgb): return '#' + ''.join(f'{v*17:02x}' for v in rgb)
     c, body = 21, [DEFS]
     for i, rgb in enumerate(base):
@@ -92,13 +92,13 @@ def ehb():
         body.append(f"<rect x='{x}' y='60' width='{c-2}' height='40' fill='{hexc(rgb)}' rx='2'/>")
         half = tuple(v >> 1 for v in rgb)
         body.append(f"<rect x='{x}' y='130' width='{c-2}' height='40' fill='{hexc(half)}' rx='2'/>")
-    body.append(text(30, 50, 'colori 0–31: scelti liberamente nella palette', 14, 'start', weight='bold'))
-    body.append(text(30, 122, 'colori 32–63: gli stessi, a metà luminosità (sesto bitplane acceso)', 14, 'start', weight='bold'))
-    body.append(text(370, 200, 'Extra Half-Brite: 64 colori sullo schermo con solo 32 registri di palette.', 13, color=MUTED))
-    return svg(740, 220, ''.join(body), 'Palette Extra Half-Brite')
+    body.append(text(30, 50, 'colours 0–31: freely chosen in the palette', 14, 'start', weight='bold'))
+    body.append(text(30, 122, 'colours 32–63: the same, at half brightness (sixth bitplane set)', 14, 'start', weight='bold'))
+    body.append(text(370, 200, 'Extra Half-Brite: 64 colours on screen with only 32 palette registers.', 13, color=MUTED))
+    return svg(740, 220, ''.join(body), 'Extra Half-Brite palette')
 
-# --- Architettura: originale contro port -------------------------------------------
-def architettura():
+# --- Architecture: original versus port -------------------------------------------
+def architecture():
     def box(x, y, w, h, fill, lines):
         s = f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='10' fill='{fill}' stroke='{MUTED}'/>"
         for k, (t, sz, wt) in enumerate(lines):
@@ -106,44 +106,44 @@ def architettura():
         return s
     b = [DEFS]
     b.append(text(200, 34, 'Amiga, 1992', 16, weight='bold'))
-    b.append(text(580, 34, 'Il port su macOS', 16, weight='bold'))
+    b.append(text(580, 34, 'The port', 16, weight='bold'))
     rows = [
-        (('Logica di gioco', 15, 'bold'), ('C compilato · 106 KB', 13, 'normal')),
-        (('Strato hardware', 15, 'bold'), ('assembly · 45 KB, 39 routine sui chip', 13, 'normal')),
+        (('Game logic', 15, 'bold'), ('compiled C · 106 KB', 13, 'normal')),
+        (('Hardware layer', 15, 'bold'), ('assembly · 45 KB, 39 routines touching the chips', 13, 'normal')),
     ]
     for k, r in enumerate(rows):
         y = 55 + k * 95
         b.append(box(50, y, 300, 62, '#eef2f7', r))
-        b.append(box(430, y, 300, 62, '#e8f5e9', (r[0], ('tradotto in C in automatico', 13, 'normal'))))
+        b.append(box(430, y, 300, 62, '#e8f5e9', (r[0], ('automatically translated to C', 13, 'normal'))))
         b.append(arrow(200, y + 62, 200, y + 92))
         b.append(arrow(580, y + 62, 580, y + 92))
         b.append(arrow(352, y + 31, 426, y + 31))
     b.append(box(50, 245, 300, 80, '#fdf2e9', (('Chip Amiga', 15, 'bold'), ('blitter · copper · Paula · CIA', 13, 'normal'), ('68000 a 7 MHz', 13, 'normal'))))
-    b.append(box(430, 245, 300, 80, '#fdf2e9', (('Runtime per macOS', 15, 'bold'), ('blitter software · conversione schermo', 13, 'normal'), ('audio e input macOS · CPU arm64', 13, 'normal'))))
+    b.append(box(430, 245, 300, 80, '#fdf2e9', (('Runtime (SDL)', 15, 'bold'), ('software blitter · screen conversion', 13, 'normal'), ('SDL audio and input · any CPU', 13, 'normal'))))
     b.append(text(390, 78, 'traduzione', 12, color=MUTED))
     b.append(text(390, 173, 'traduzione', 12, color=MUTED))
-    b.append(text(390, 354, 'Si riscrive a mano solo il fondo della pila: il resto del gioco resta quello originale.', 13, color=MUTED))
-    return svg(780, 372, ''.join(b), 'Architettura del gioco originale e del port')
+    b.append(text(390, 354, 'Only the bottom of the stack is rewritten by hand: the rest of the game stays original.', 13, color=MUTED))
+    return svg(780, 372, ''.join(b), 'Architecture of the original game and of the port')
 
-# --- Frame: vertical blank e compiti per frame ---------------------------------------
+# --- Frame: vertical blank and per-frame tasks ---------------------------------------
 def frame():
     b = [DEFS]
     W, x0 = 600, 60
-    b.append(text(390, 32, 'Un frame PAL dura 1/50 di secondo', 15, weight='bold'))
+    b.append(text(390, 32, 'A PAL frame lasts 1/50 of a second', 15, weight='bold'))
     for f in range(2):
         x = x0 + f * (W/2)
         b.append(f"<rect x='{x}' y='60' width='{W/2 - 50}' height='46' fill='#eef2f7' stroke='{MUTED}' rx='6'/>")
-        b.append(text(x + (W/2-50)/2, 88, 'il pennello disegna le righe', 13))
+        b.append(text(x + (W/2-50)/2, 88, 'the beam draws the lines', 13))
         b.append(f"<rect x='{x + W/2 - 50}' y='60' width='50' height='46' fill='#fdebd0' stroke='{MUTED}' rx='6'/>")
         b.append(text(x + W/2 - 25, 88, 'VBL', 13, weight='bold'))
         b.append(arrow(x + W/2 - 25, 140, x + W/2 - 25, 110))
     for f in range(2):
-        b.append(text(x0 + (f+1)*W/2 - 25, 160, 'interrupt di vertical blank', 12, color=MUTED))
-    b.append(text(390, 200, 'A ogni VBL Black Crypt esegue 11 compiti: schermo, palette, input, timer, audio.', 13))
-    b.append(text(390, 222, 'Nel port basta chiamarli 50 volte al secondo da un timer di macOS.', 13, color=MUTED))
-    return svg(780, 242, ''.join(b), 'Frame e vertical blank')
+        b.append(text(x0 + (f+1)*W/2 - 25, 160, 'vertical blank interrupt', 12, color=MUTED))
+    b.append(text(390, 200, 'At every VBL Black Crypt runs 11 tasks: screen, palette, input, timer, audio.', 13))
+    b.append(text(390, 222, 'In the port it is enough to call them 50 times per second from a timer.', 13, color=MUTED))
+    return svg(780, 242, ''.join(b), 'Frame and vertical blank')
 
 for name, fn in [('bitplane', bitplane), ('blitter-cookie-cut', cookie), ('ehb', ehb),
-                 ('architettura-port', architettura), ('frame-vbl', frame)]:
+                 ('port-architecture', architecture), ('frame-vbl', frame)]:
     (OUT / f'{name}.svg').write_text(fn())
-    print('scritto', OUT / f'{name}.svg')
+    print('written', OUT / f'{name}.svg')

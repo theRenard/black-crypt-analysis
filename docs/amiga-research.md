@@ -1,79 +1,79 @@
-# Reverse engineering su Amiga e il percorso fino al titolo di Black Crypt
+# Amiga reverse engineering and the path to the Black Crypt title
 
-> I termini tecnici sono spiegati nel [glossario](glossario.md).
+> Technical terms are explained in the [glossary](glossary.md).
 
-## Cosa insegnano i progetti Amiga
+## What the Amiga projects teach
 
-- **Turrican II.** Il playbook dell'Amiga RE Kit descrive come tracciare la catena
-  di boot, confrontare ogni stadio scompattato con la RAM dell'emulatore e poi tradurre
-  il codice residente e gli overlay. Un confronto che parte da uno stato catturato può
-  non vedere i difetti di avvio, perché la cattura contiene già lo stato inizializzato.
-  Anche Black Crypt va verificato partendo da un avvio a freddo.
+- **Turrican II.** The Amiga RE Kit playbook describes how to trace the boot
+  chain, compare every unpacked stage against the emulator's RAM, and then translate
+  the resident code and the overlays. A comparison that starts from a captured state can
+  miss startup defects, because the capture already contains the initialized state.
+  Black Crypt, too, must be verified starting from a cold boot.
   [Amiga RE Kit rebuild playbook](https://github.com/smikes75/amiga-re-kit/blob/main/docs/REBUILD-PLAYBOOK.md)
-- **Superfrog.** Il Kit attribuisce a questo lavoro il lettore di Hunk e gli
-  strumenti di confronto a livello di byte. Per Black Crypt, usa le basi reali dei segmenti
-  lette dalla segment list emulata, riloca gli hunk locali a quegli
-  indirizzi e confronta codice e dati prima di usarli come input per la
-  traduzione. I due hunk possono essere molto distanti nella memoria guest.
+- **Superfrog.** The Kit credits this work with the Hunk reader and the
+  byte-level comparison tools. For Black Crypt, use the real segment bases
+  read from the emulated segment list, relocate the local hunks to those
+  addresses, and compare code and data before using them as input to the
+  translation. The two hunks can be very far apart in guest memory.
   [Amiga RE Kit module provenance](https://github.com/smikes75/amiga-re-kit#modules)
-- **Ambermoon.** L'analisi del codice originale documenta un flusso di lavoro con Ghidra e FS-UAE
-  per ricondurre gli indirizzi live al modulo caricato.
-  Ambermoon.net è una reimplementazione in C# che offre esempi utili di come
-  documentare formati dei dati e comportamento del gioco. Il metodo applicabile qui è
-  correlare un punto noto del runtime originale con il disassemblato locale.
-  [Guida al reverse engineering](https://github.com/kermitfrog/Amiga-Re-Engineering)
-  · [Ricerca sul gioco originale](https://github.com/Pyrdacor/Ambermoon)
-  · [Implementazione in C#](https://github.com/Pyrdacor/Ambermoon.net)
+- **Ambermoon.** The analysis of the original code documents a workflow with Ghidra and FS-UAE
+  for mapping live addresses back to the loaded module.
+  Ambermoon.net is a C# reimplementation that offers useful examples of how to
+  document data formats and game behavior. The method that applies here is
+  to correlate a known point of the original runtime with the local disassembly.
+  [Reverse engineering guide](https://github.com/kermitfrog/Amiga-Re-Engineering)
+  · [Research on the original game](https://github.com/Pyrdacor/Ambermoon)
+  · [C# implementation](https://github.com/Pyrdacor/Ambermoon.net)
 
-## Cosa contiene questo archivio
+## What this archive contains
 
-`Black Crypt.lha` è un archivio LHA che contiene un'installazione WHDLoad
-basata su file. Estrai i membri prima di classificarli. L'icona di Workbench
-indica WHDLoad come tool e specifica `SLAVE=BlackCrypt.Slave`.
-Lo slave è un modulo WHDLoad di caricamento e patch. La directory del gioco contiene
-cinque file con header di eseguibili Amiga Hunk validi, verificati con Amiga RE Kit:
-`BlackCrypt`, `bcdfp`, `bcdfq`, `bcdft` e `bcdfu`. I soli nomi dei file
-non indicano l'ordine di avvio. La pagina pubblica di WHDLoad documenta questa installazione
-e la sua dipendenza da Kickstart 1.3.
+`Black Crypt.lha` is an LHA archive that contains a file-based WHDLoad
+installation. Extract the members before classifying them. The Workbench icon
+specifies WHDLoad as the tool and sets `SLAVE=BlackCrypt.Slave`.
+The slave is a WHDLoad loading and patching module. The game directory contains
+five files with valid Amiga Hunk executable headers, verified with Amiga RE Kit:
+`BlackCrypt`, `bcdfp`, `bcdfq`, `bcdft` and `bcdfu`. The file names alone
+do not indicate the startup order. The public WHDLoad page documents this installation
+and its dependency on Kickstart 1.3.
 [Black Crypt WHDLoad install](https://www.whdload.de/games/BlackCrypt.html)
 · [WHDLoad programming documentation](https://www.whdload.de/docs/en/howto.html)
 
-L'archivio locale ha SHA-256
+The local archive has SHA-256
 `b858537c2515e6f793136f72d7024e0c4d2fe9062a9e359a3e0d7af1d7f6c82e`.
 
-## Esecuzione verificata fino al titolo
+## Run verified up to the title
 
-Un'esecuzione completa in PUAE dell'archivio WHDLoad ha registrato questa sequenza. I numeri
-di frame possono variare tra un'esecuzione e l'altra. Gli indirizzi sono indirizzi runtime del guest.
+A complete PUAE run of the WHDLoad archive recorded this sequence. Frame
+numbers may vary between runs. The addresses are guest runtime addresses.
 
-| Evento | Posizione | Osservazione |
+| Event | Location | Observation |
 | --- | --- | --- |
-| WHDLoad installa il gioco sotto Kickstart 1.3 | `0x9fe29e` | `LoadSeg("BlackCrypt")` |
-| Parte l'eseguibile principale | `0x9ddec0` | Entry di `BlackCrypt/data/BlackCrypt` |
-| L'eseguibile principale carica l'intro | `0x9de9c4` | `LoadSeg("bcdfq")`, al primo hunk di codice + `0xb04` |
-| L'eseguibile principale chiama l'intro | `0x9de9ec` | `JSR (A1)` a hunk + `0xb2c`, destinazione `0x9e1b58`, argomento `A0 = 0x9e0ff4` |
-| L'intro apre un file di dati | `0x9e1ee6` | `Open("bcdfr")` dall'hunk di codice di `bcdfq` |
-| PUAE produce i frame di riferimento | Frame 400 e 1450 | Crediti Raven e titolo di Black Crypt |
+| WHDLoad installs the game under Kickstart 1.3 | `0x9fe29e` | `LoadSeg("BlackCrypt")` |
+| The main executable starts | `0x9ddec0` | Entry of `BlackCrypt/data/BlackCrypt` |
+| The main executable loads the intro | `0x9de9c4` | `LoadSeg("bcdfq")`, at the first code hunk + `0xb04` |
+| The main executable calls the intro | `0x9de9ec` | `JSR (A1)` at hunk + `0xb2c`, target `0x9e1b58`, argument `A0 = 0x9e0ff4` |
+| The intro opens a data file | `0x9e1ee6` | `Open("bcdfr")` from the code hunk of `bcdfq` |
+| PUAE produces the reference frames | Frames 400 and 1450 | Raven credits and the Black Crypt title |
 
-Nell'esecuzione fino al titolo non è stata osservata alcuna chiamata che carichi `bcdft` fino al frame 1450.
-Questo stabilisce il percorso per questo archivio e per lo scenario senza input.
-L'esperimento precedente su `bcdft` resta un test di bootstrap verificato
-in un ambiente sintetico. Inoltre, lo slave WHDLoad locale
-ha una routine di patch all'offset di codice `0x1338` che sostituisce un handoff di bootstrap
-di `bcdft` corrispondente con un salto al codice dello slave. Il test isolato su ADF
-non ha questa patch.
+In the run up to the title, no call that loads `bcdft` was observed up to frame 1450.
+This establishes the path for this archive and for the no-input scenario.
+The earlier experiment on `bcdft` remains a bootstrap test verified
+in a synthetic environment. In addition, the local WHDLoad slave
+has a patch routine at code offset `0x1338` that replaces a matching `bcdft`
+bootstrap handoff with a jump to slave code. The isolated ADF test
+does not have this patch.
 
-Il probe nativo del titolo ora esegue l'intro `bcdfq` attraverso i suoi
-cambi di palette e 96 blit. Il risultato a 320×200 coincide con PUAE pixel per
-pixel. Usa uno stato del display inizializzato dall'host all'entry dell'intro.
+The native title probe now runs the `bcdfq` intro through its
+palette changes and 96 blits. The 320×200 result matches PUAE pixel for
+pixel. It uses a display state initialized by the host at the intro entry.
 
-Il trace completo dell'archivio registra lo stato all'entry e ogni distinto punto di chiamata
-a libreria relativo ad A6 nel padre prima che chiami `bcdfq`. Nell'esecuzione
-registrata, l'avvio comincia con `OldOpenLibrary("dos.library")` di Exec a
-`0x9e07aa`, `AllocMem` a `0x9e0802` e `FindTask` a `0x9e086c`.
-Le chiamate successive configurano file, grafica e Intuition. `LoadSeg("bcdfq")`
-resta a `0x9de9c4`. Il loader qui sotto ha riprodotto i 12.496 byte di codice
-e i 360 byte di dati del padre all'entry.
+The full trace of the archive records the state at entry and every distinct A6-relative
+library call site in the parent before it calls `bcdfq`. In the recorded
+run, startup begins with Exec's `OldOpenLibrary("dos.library")` at
+`0x9e07aa`, `AllocMem` at `0x9e0802` and `FindTask` at `0x9e086c`.
+The later calls set up files, graphics and Intuition. `LoadSeg("bcdfq")`
+stays at `0x9de9c4`. The loader below reproduced the 12,496 bytes of code
+and the 360 bytes of data of the parent at entry.
 
 ```sh
 7zz x -y -oinputs 'Black Crypt.lha' BlackCrypt/data/BlackCrypt
@@ -83,64 +83,64 @@ cmp inputs/reference/blackcrypt-code.bin inputs/reference/live-parent_0_9ddec0.b
 cmp inputs/reference/blackcrypt-data.bin inputs/reference/live-parent_1_9e0f98.bin
 ```
 
-## Dal titolo a un dungeon giocabile
+## From the title to a playable dungeon
 
-Una seconda esecuzione in PUAE ha provato **Create New Party**, **Enter Crypt** e
-**Save As Game A**. Dopo il clic sul prompt per iniziare, ha raggiunto il
-dungeon con party, inventario e controlli di movimento visibili. Una nuova
-sessione dell'emulatore ha caricato lo stesso slot ed è tornata nel dungeon. Il
-test ha usato una propria directory di salvataggio. Questo trace esteso ha osservato
-`LoadSeg("bcdft")` a `0x9de8b0`, dopo il salvataggio del party e prima che
-comparisse il dungeon. Il suo offset nell'hunk di codice del padre è `0x09f0`.
-Fa parte dell'avvio del gioco completo fino al gameplay.
+A second PUAE run tried **Create New Party**, **Enter Crypt** and
+**Save As Game A**. After clicking the start prompt, it reached the
+dungeon with the party, inventory and movement controls visible. A new
+emulator session loaded the same slot and returned to the dungeon. The
+test used its own save directory. This extended trace observed
+`LoadSeg("bcdft")` at `0x9de8b0`, after the party was saved and before the
+dungeon appeared. Its offset in the parent's code hunk is `0x09f0`.
+It is part of the startup of the complete game up to gameplay.
 
-Per la build nativa macOS, le milestone sono:
+For the native macOS build, the milestones are:
 
-1. Eseguire il padre tradotto dalla sua entry fino al percorso del titolo già
-   verificato. Confrontare le chiamate di libreria e gli argomenti dell'intro con PUAE.
-2. Eseguire il menu e la creazione del party, poi avviare il processo `bcdft`
-   tradotto con lo scambio di messaggi Exec misurato durante l'ingresso nel dungeon.
-3. Confrontare con l'originale una sequenza nel dungeon con movimento, inventario, combattimento,
-   audio e un ciclo completo di salvataggio/caricamento. Estendere i
-   confronti all'intera campagna e al finale prima di considerare
-   completo il gioco nativo.
+1. Run the translated parent from its entry up to the title path already
+   verified. Compare the library calls and the intro arguments against PUAE.
+2. Run the menu and party creation, then start the translated `bcdft`
+   process with the Exec message exchange measured on entering the dungeon.
+3. Compare a sequence in the dungeon with the original, covering movement, inventory, combat,
+   audio and a complete save/load cycle. Extend the
+   comparisons to the entire campaign and to the ending before considering
+   the native game complete.
 
-## La creazione del party parte in un processo separato
+## Party creation starts in a separate process
 
-Il clic registrato nel menu seleziona **Create New Party**. Nell'esecuzione originale
-completa, l'eseguibile principale chiama `LoadSeg("bcdfp")` a `0x9de8b0` e crea
-il processo **BC Game** con uno stack da 4 KiB a `0x9de8dc`. PUAE ha catturato
-le entry del figlio a `0x9e1b88` (codice), `0x9e71a0` (dati), `0x9e12a8`
-(BSS). Tutti i 25.756 byte di codice e dati coincidevano con il file locale rilocato a
-quelle basi. Il processo figlio ha una porta a Process + 92 e un puntatore
-CLI nullo.
+The recorded click in the menu selects **Create New Party**. In the complete
+original run, the main executable calls `LoadSeg("bcdfp")` at `0x9de8b0` and creates
+the **BC Game** process with a 4 KiB stack at `0x9de8dc`. PUAE captured
+the child's entries at `0x9e1b88` (code), `0x9e71a0` (data), `0x9e12a8`
+(BSS). All 25,756 bytes of code and data matched the local file relocated to
+those bases. The child process has a port at Process + 92 and a null
+CLI pointer.
 
-Il padre invia un messaggio di startup a quella porta. Il figlio crea
-`BCSub` e invia a `BCMain` un messaggio di 28 byte con codice 4 all'offset
-`0x14`. Il padre risponde con codice 6 e invia a `BCSub` il suo contesto
-di display da 98 byte. Il figlio riceve entrambi i messaggi e risponde al
-messaggio di contesto. Nel messaggio di contesto, l'offset `0x14` fa parte
-del puntatore alla bitmap. Confronta quel campo come puntatore tra layout
-di memoria diversi invece di interpretarlo come codice di messaggio.
+The parent sends a startup message to that port. The child creates
+`BCSub` and sends `BCMain` a 28-byte message with code 4 at offset
+`0x14`. The parent replies with code 6 and sends `BCSub` its 98-byte display
+context. The child receives both messages and replies to the
+context message. In the context message, offset `0x14` is part of the
+bitmap pointer. Compare that field as a pointer across different memory
+layouts instead of interpreting it as a message code.
 
-Il probe nativo riproduce questo scambio con uno scheduler cooperativo
-che riprende il codice tradotto su ciascuno stack guest. L'hunk di codice del figlio
-parte da `0x650000`, lasciando spazio per l'intro all'interno del layout
-fisso del probe. Padre e figlio usano campi e code di messaggi guest reali,
-e sono le routine originali a decidere cosa inviare dopo. Il
-visualizzatore AppKit dell'intro è ancora il probe separato limitato al titolo. Il
-probe integrato usa clic scriptati. Dopo aver ricevuto il contesto di
-display, il figlio richiede `GAMEDISK1:` e il padre risponde attraverso
-le stesse porte Exec. Il figlio poi apre e legge la risorsa `bcdfo` da 63.010 byte
-nella chip memory del guest. Il probe termina alla Close di DOS
-(PC guest `0x6521b2`) prima della configurazione del custom chipset.
+The native probe reproduces this exchange with a cooperative scheduler
+that resumes the translated code on each guest stack. The child's code hunk
+starts at `0x650000`, leaving room for the intro within the probe's fixed
+layout. Parent and child use real guest message fields and queues,
+and it is the original routines that decide what to send next. The
+AppKit viewer of the intro is still the separate title-only probe. The
+integrated probe uses scripted clicks. After receiving the display
+context, the child requests `GAMEDISK1:` and the parent replies through
+the same Exec ports. The child then opens and reads the 63,010-byte `bcdfo` resource
+into the guest's chip memory. The probe stops at DOS Close
+(guest PC `0x6521b2`) before the custom chipset setup.
 
-L'originale chiama Read di DOS a `0x9e3d2e` e Close di DOS a
-`0x9e3d3a`. I due probe esportano il buffer guest reale come
-`bcdfp-bcdfo.bin`. PUAE lo colloca a `0x05bb58` e il probe tradotto
-a `0x05c588`. Tutti i 63.010 byte coincidono tra queste
-allocazioni. Questo confronto copre il caricamento della risorsa. La schermata
-del party e il comportamento del chipset sono fuori dall'attuale probe nativo.
+The original calls DOS Read at `0x9e3d2e` and DOS Close at
+`0x9e3d3a`. The two probes export the real guest buffer as
+`bcdfp-bcdfo.bin`. PUAE places it at `0x05bb58` and the translated probe
+at `0x05c588`. All 63,010 bytes match between these
+allocations. This comparison covers the loading of the resource. The party
+screen and the chipset behavior are outside the current native probe.
 
 ```sh
 python3 scripts/reference.py launch 'Black Crypt.lha' --out inputs/reference \
@@ -150,11 +150,11 @@ sh scripts/probe-main.sh
 cmp inputs/reference/bcdfp-bcdfo.bin inputs/main/bcdfp-bcdfo.bin
 ```
 
-## Riprodurre il trace
+## Reproducing the trace
 
-Usa il core PUAE e le directory di riferimento documentate nel
-[README](../README.md#emulazione-di-riferimento-e-confronto). Log, frame
-e memoria catturata vengono generati sotto `inputs/`, che è ignorata.
+Use the PUAE core and the reference directories documented in the
+[README](../README.md#reference-emulation-and-comparison). Logs, frames
+and captured memory are generated under `inputs/`, which is ignored.
 
 ```sh
 7zz x -y -oinputs 'Black Crypt.lha' BlackCrypt/data/bcdfq BlackCrypt/data/bcdfr
@@ -165,6 +165,6 @@ cmp inputs/reference/bcdfq-code.bin inputs/reference/title-verified_0_9e1b58.bin
 cmp inputs/reference/bcdfq-data.bin inputs/reference/title-verified_1_057000.bin
 ```
 
-I due confronti hanno trovato corrispondenza su tutti i 5.284 byte di codice e su tutti gli 81.700 byte
-di dati. Se gli indirizzi dei segmenti cambiano, usa gli indirizzi di entry e dei dati
-registrati nel trace e aggiorna i nomi dei file generati nei controlli.
+The two comparisons matched on all 5,284 bytes of code and all 81,700 bytes
+of data. If the segment addresses change, use the entry and data addresses
+recorded in the trace and update the generated file names in the checks.

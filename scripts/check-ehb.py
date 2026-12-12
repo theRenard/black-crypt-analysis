@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Verifica che lo schermo del checkpoint sia EHB e che i 6 bitplane in RAM
-producano lo stesso frame di PUAE.
+"""Check that the checkpoint screen is EHB and that the 6 bitplanes in RAM
+produce the same frame as PUAE.
 
-Uso:
-  python3 scripts/check-ehb.py DIR_SESSIONE
+Usage:
+  python3 scripts/check-ehb.py SESSION_DIR
 
-DIR_SESSIONE contiene l'output di `scripts/reference.py session ... --memory
-0:0x200000` (memory-000000-200000.bin e session.png). Lo script cerca nella
-chip RAM le copper list con BPLCON0 = $6200, ne legge palette e puntatori ai
-bitplane, decodifica 320x200 in EHB e confronta con il ritaglio del frame.
+SESSION_DIR holds the output of `scripts/reference.py session ... --memory
+0:0x200000` (memory-000000-200000.bin and session.png). The script searches chip
+RAM for copper lists with BPLCON0 = $6200, reads their palette and bitplane
+pointers, decodes 320x200 in EHB and compares it with the crop of the frame.
 """
 import struct
 import sys
@@ -16,7 +16,7 @@ import zlib
 from pathlib import Path
 
 W, H = 320, 200
-# Posizione dell'area 320x200 nel frame di PUAE (720x287, pixel doppi in orizzontale).
+# Position of the 320x200 area in the PUAE frame (720x287, horizontally doubled pixels).
 CROP_X, CROP_Y = 40, 14
 
 
@@ -37,28 +37,28 @@ def read_png_rgb(path):
     for y in range(height):
         base = y * (stride + 1)
         if raw[base] != 0:
-            raise SystemExit("PNG con filtro non previsto: usa il PNG di reference.py")
+            raise SystemExit("PNG with unexpected filter: use the PNG produced by reference.py")
         prev = raw[base + 1:base + 1 + stride]
         rows.append(prev)
     return width, height, rows
 
 
 def copper_moves(ram, start):
-    """Esegue la copper list in modo statico: restituisce {registro: valore}."""
+    """Run the copper list statically: returns {register: value}."""
     regs, pos = {}, start
     while pos + 4 <= len(ram):
         first, second = struct.unpack_from(">HH", ram, pos)
         pos += 4
         if first == 0xFFFF and second == 0xFFFE:
             break
-        if first & 1:  # WAIT/SKIP: ignorati
+        if first & 1:  # WAIT/SKIP: ignored
             continue
-        regs.setdefault(first, second)  # vale la prima scrittura: lo stato a inizio frame
+        regs.setdefault(first, second)  # the first write wins: it is the state at the start of the frame
     return regs
 
 
 def find_lists(ram):
-    """Indirizzi di inizio delle copper list che contengono BPLCON0 = $6200."""
+    """Start addresses of the copper lists that contain BPLCON0 = $6200."""
     found = set()
     needle = bytes.fromhex("01006200")
     i = -1
@@ -72,7 +72,7 @@ def find_lists(ram):
             if first == 0xFFFF or (first >= 0x200 and not first & 1):
                 break
             s -= 4
-        for k in range(s, i, 4):  # la lista vera comincia dalla scrittura di DMACON
+        for k in range(s, i, 4):  # the real list starts at the DMACON write
             if struct.unpack_from(">H", ram, k)[0] == 0x96:
                 s = k
                 break
@@ -108,7 +108,7 @@ def decode(ram, regs):
                 byte = ram[ptr + y * 40 + (x >> 3)]
                 idx |= ((byte >> (7 - (x & 7))) & 1) << n
             r, g, b = (v * 17 for v in pal[idx & 31])
-            if idx & 32:  # half-bright: PUAE dimezza il valore a 8 bit
+            if idx & 32:  # half-bright: PUAE halves the 8-bit value
                 r, g, b = r >> 1, g >> 1, b >> 1
             row.append((r, g, b))
         rows.append(row)
@@ -128,13 +128,13 @@ def main():
         decoded = decode(ram, regs)
         label = f"copper ${start:06x}: BPLCON0=${regs.get(0x100, 0):04x}"
         if decoded is None:
-            print(label, "senza 6 puntatori validi ai plane")
+            print(label, "without 6 valid bitplane pointers")
             continue
         planes, rows = decoded
         same = sum(1 for y in range(H) for x in range(W) if rows[y][x] == reference[y][x])
         colors = sum(1 for n in range(32) if 0x180 + 2 * n in regs)
-        print(f"{label}, colori {colors}/32, plane {[hex(p) for p in planes]}, "
-              f"pixel uguali {same}/{W * H} ({100 * same / (W * H):.2f}%)")
+        print(f"{label}, colours {colors}/32, planes {[hex(p) for p in planes]}, "
+              f"matching pixels {same}/{W * H} ({100 * same / (W * H):.2f}%)")
 
 
 if __name__ == "__main__":

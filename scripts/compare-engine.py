@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""Confronta l'immagine del motore (inputs/bootstrap/relocated.bin, base $21000)
-con la memoria di PUAE nel checkpoint del dungeon.
+"""Compare the engine image (inputs/bootstrap/relocated.bin, base $21000)
+with PUAE's memory in the dungeon checkpoint.
 
-Uso:
-  python3 scripts/compare-engine.py DIR_SESSIONE
+Usage:
+  python3 scripts/compare-engine.py SESSION_DIR
 
-DIR_SESSIONE contiene memory-000000-200000.bin, prodotto da
+SESSION_DIR holds memory-000000-200000.bin, produced by
 `scripts/reference.py session ... --load-state inputs/checkpoints/dungeon.state
---memory 0:0x200000` (vedi docs/engine-layout.md).
+--memory 0:0x200000` (see docs/engine-layout.md).
 """
 import sys
 from pathlib import Path
 
 PROBE_BASE = 0x21000
-C_END, TEXT_END = 0x3B710, 0x3EAE4  # confini delle tre regioni (docs/engine-layout.md)
+C_END, TEXT_END = 0x3B710, 0x3EAE4  # boundaries of the three regions (docs/engine-layout.md)
 
 
 def main():
     ram = (Path(sys.argv[1]) / "memory-000000-200000.bin").read_bytes()
     image = Path("inputs/bootstrap/relocated.bin").read_bytes()
-    # 1. Dove sta il motore in PUAE: cerca un frammento lontano dall'inizio,
-    #    dove le rilocazioni sono rare.
+    # 1. Where the engine sits in PUAE: look for a fragment far from the start,
+    #    where relocations are rare.
     probe = image[0x20000:0x20030]
     hit = ram.find(probe)
     if hit < 0 or ram.find(probe, hit + 1) >= 0:
-        raise SystemExit("Base del motore non trovata o ambigua")
+        raise SystemExit("Engine base not found or ambiguous")
     base = hit - 0x20000
     delta = base - PROBE_BASE
     live = ram[base:base + len(image)]
-    # 2. Differenze spiegate da rilocazioni a 32 bit (indirizzo + delta).
+    # 2. Differences explained by 32-bit relocations (address + delta).
     relocated = set()
     for i in range(0, len(image) - 3, 2):
         a = int.from_bytes(image[i:i + 4], "big")
@@ -40,16 +40,16 @@ def main():
     c_code = [i for i in rest if PROBE_BASE + i < C_END]
     text = [i for i in rest if C_END <= PROBE_BASE + i < TEXT_END]
     asm = [i for i in rest if PROBE_BASE + i >= TEXT_END]
-    # Patch dello slave: word di estensione 0x08 -> 0x00 dentro il C.
+    # Slave patch: extension word 0x08 -> 0x00 inside the C code.
     patched = [i for i in c_code if image[i] == 0x08 and live[i] == 0x00]
-    print(f"base del motore in PUAE: ${base:06x} (probe ${PROBE_BASE:06x}, delta ${delta:x})")
-    print(f"byte uguali: {len(image) - len(different)}/{len(image)} "
+    print(f"engine base in PUAE: ${base:06x} (probe ${PROBE_BASE:06x}, delta ${delta:x})")
+    print(f"matching bytes: {len(image) - len(different)}/{len(image)} "
           f"({100 * (len(image) - len(different)) / len(image):.2f}%)")
-    print(f"differenze spiegate da rilocazioni: {len(relocated)} byte")
-    print(f"altre differenze nel C: {len(c_code)} byte, di cui {len(patched)} "
-          "con schema 0x08 -> 0x00 (probabili patch)")
-    print(f"altre differenze nei testi: {len(text)} byte")
-    print(f"altre differenze nell'assembly: {len(asm)} byte (probabilmente dati scritti a runtime)")
+    print(f"differences explained by relocations: {len(relocated)} bytes")
+    print(f"other differences in the C code: {len(c_code)} bytes, of which {len(patched)} "
+          "match the 0x08 -> 0x00 pattern (probable patches)")
+    print(f"other differences in the texts: {len(text)} bytes")
+    print(f"other differences in the assembly: {len(asm)} bytes (probably data written at runtime)")
 
 
 if __name__ == "__main__":

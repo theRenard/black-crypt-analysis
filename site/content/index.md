@@ -1,16 +1,16 @@
 ---
-title: Black Crypt, riportato a casa
-description: Il diario di un port Amiga → multipiattaforma, passo dopo passo.
+title: Black Crypt, brought home
+description: The journal of an Amiga → cross-platform port, step by step.
 template: splash
 hero:
-  tagline: Portare su qualsiasi computer un dungeon crawler Amiga del 1992 di cui abbiamo solo il binario. Ogni tappa, una decisione.
+  tagline: Bringing a 1992 Amiga dungeon crawler to any computer when all we have is the binary. Every step, a decision.
   actions:
-    - text: Il percorso
-      link: percorso/
+    - text: The journey
+      link: journey/
       icon: right-arrow
-    - text: Leggi il diario
-      link: {{DIARIO_ULTIMA}}/
+    - text: Read the journal
+      link: {{DIARY_LATEST}}/
       variant: minimal
 ---
 
-Un port nativo e universale (SDL), con Apple Silicon come primo bersaglio, giocabile dal titolo al finale, costruita in locale dall'archivio [WHDLoad](note/glossario/#whdload) originale. I termini tecnici sono spiegati nel [glossario](note/glossario/). Lo scopo è giocarci e vedere fin dove si arriva.
+A native, universal (SDL) port, with Apple Silicon as the first target, playable from the title to the ending, built locally from the original [WHDLoad](notes/glossary/#whdload) archive. Technical terms are explained in the [glossary](notes/glossary/). The goal is to play it and see how far we get.
