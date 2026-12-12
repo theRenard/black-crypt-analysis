@@ -46,26 +46,34 @@ recomp() {
 rm -f "$out/flow-args.txt"
 printf -- '--indirect\n--dynamic\n--stub\n' > "$out/flow-args.txt"
 pass=0
-while :; do
-    pass=$((pass + 1))
-    [ "$pass" -le 20 ] || { echo "troppi passaggi: mi fermo" >&2; exit 1; }
-    indirect=$(sed -n 1p "$out/flow-args.txt")
-    dynamic=$(sed -n 2p "$out/flow-args.txt")
-    stubs=$(sed -n 3p "$out/flow-args.txt")
-    declare=''
-    for name in $(echo "$stubs" | grep -o 'lib_m[0-9]*'); do
-        declare="$declare extern void $name(M68 *m);"
+translate_passes() {
+    while :; do
+        pass=$((pass + 1))
+        [ "$pass" -le 20 ] || { echo "troppi passaggi: mi fermo" >&2; exit 1; }
+        indirect=$(sed -n 1p "$out/flow-args.txt")
+        dynamic=$(sed -n 2p "$out/flow-args.txt")
+        stubs=$(sed -n 3p "$out/flow-args.txt")
+        declare=''
+        for name in $(echo "$stubs" | grep -o 'lib_m[0-9]*'); do
+            declare="$declare extern void $name(M68 *m);"
+        done
+        # Le variabili sono volutamente senza virgolette: sono liste di argomenti.
+        # shellcheck disable=SC2086
+        if recomp $indirect $dynamic $stubs --declare "$declare;" \
+                --refusals "$out/frontiers.json" -o "$out/engine.c" >"$out/recomp.log" 2>&1; then
+            break
+        fi
+        tail -1 "$out/recomp.log"
+        [ -f "$out/frontiers.json" ] || { cat "$out/recomp.log" >&2; exit 1; }
+        python3 -I scripts/engine-flow.py "$out/ram.bin" "$out/frontiers.json" "$out/flow-args.txt"
     done
-    # Le variabili sono volutamente senza virgolette: sono liste di argomenti.
-    # shellcheck disable=SC2086
-    if recomp $indirect $dynamic $stubs --declare "$declare;" \
-            --refusals "$out/frontiers.json" -o "$out/engine.c" >"$out/recomp.log" 2>&1; then
-        break
-    fi
-    tail -1 "$out/recomp.log"
-    [ -f "$out/frontiers.json" ] || { cat "$out/recomp.log" >&2; exit 1; }
-    python3 -I scripts/engine-flow.py "$out/ram.bin" "$out/frontiers.json" "$out/flow-args.txt"
-done
+}
+translate_passes
+# Molti ingressi trovati da `arek roots` sono etichette di case dentro un'altra funzione: tradotti
+# a parte duplicano il codice. Si tolgono (vedi prune-roots.py) e si traduce di nuovo.
+python3 -I scripts/prune-roots.py "$out/engine.c" "$out/ram.bin" "$out/roots.txt" "$out/roots-pruned.txt" $lo $hi
+mv "$out/roots-pruned.txt" "$out/roots.txt"
+translate_passes
 # Il runtime del kit maschera i puntatori del blitter a 19 bit (512 KB di chip RAM, OCS):
 # qui la chip RAM è da 2 MB, quindi la maschera segue MEMSZ. Senza, ogni blit con sorgente
 # o destinazione sopra 512 KB legge e scrive nel posto sbagliato.
@@ -82,15 +90,15 @@ echo "tradotto in $pass passaggi"
 wc -l "$out/engine.c"
 
 # Compilazione e prova di collegamento (carica la RAM del checkpoint nel motore tradotto).
-${CC:-cc} -std=c11 -O1 -c "$out/engine.c" -o "$out/engine.o"
+${CC:-cc} -std=c11 ${OPT:--O0} -c "$out/engine.c" -o "$out/engine.o"
 {
     echo '#include "../../scripts/engine-stubs.h"'
     for name in $(echo "$stubs" | grep -o 'lib_m[0-9]*'); do echo "STUB(${name#lib_m})"; done
 } > "$out/stubs.c"
-${CC:-cc} -std=c11 -O1 "$out/engine.o" "$out/stubs.c" scripts/engine-smoke.c -o "$out/engine-smoke"
+${CC:-cc} -std=c11 ${OPT:--O0} "$out/engine.o" "$out/stubs.c" scripts/engine-smoke.c -o "$out/engine-smoke"
 "$out/engine-smoke" "$out/ram.bin"
 
 # Primo frame del dungeon: disegna la vista con il motore tradotto e la confronta con PUAE.
-${CC:-cc} -std=c11 -O1 -I"$out" scripts/engine-frame.c "$out/stubs.c" -o "$out/engine-frame"
+${CC:-cc} -std=c11 ${OPT:--O0} -I"$out" scripts/engine-frame.c "$out/stubs.c" -o "$out/engine-frame"
 (cd "$out" && ./engine-frame ram.bin "../checkpoints/dungeon-mem/memory-980000-80000.bin" 1) || true
 python3 scripts/frame-image.py "$out" "$session" "$out/frame-compare.png"

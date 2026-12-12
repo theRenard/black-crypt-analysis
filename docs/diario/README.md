@@ -18,3 +18,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [Il ciclo di gioco](2026-12-12-g.md) | Interrupt a 50 Hz, input del gioco e dispatcher degli eventi nel frontend SDL; girare e avanzare funzionano |
 | [File e salvataggi](2026-12-12-h.md) | Livello dos e volume GAMEDISK1: su SDL, provato con un autotest; nessun percorso reale del gioco ancora raggiunto |
 | [Alla ricerca di una scala](2026-12-12-i.md) | Esplorazione automatica e sonda sulla mappa: nessun percorso raggiunge i file, scala non trovata |
+| [Perché 430.000 righe](2026-12-12-j.md) | Da dove viene la duplicazione del C tradotto e come si è ridotta del 27% |
