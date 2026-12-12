@@ -170,13 +170,13 @@ static void post_event(int type, int code, int x, int y) {
 }
 
 /* Un giro del dispatcher degli eventi ($0647d8): legge un evento e lo esegue. */
-static void game_step(void) {
+static void game_step(unsigned frames) {
     M68 m;
     memset(&m, 0, sizeof m);
     m.a[4] = A4;
     m.a[7] = 0x9f4f00u;
     push32(&m, 0x7fff0u);
-    step_until = vbl_frames + STEP_FRAMES;
+    step_until = vbl_frames + frames;
     if (setjmp(step_jb) == 0) { stepping = 1; f_0647d8(&m); }
     stepping = 0;
 }
@@ -208,12 +208,16 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 
 int main(int argc, char **argv) {
     int clicks[16][2], nclicks = 0;
+    SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
     if (argc < 3) { fprintf(stderr, "uso: %s RAM.bin SLOW.bin [--screenshot F.bmp] [--turn N]\n", argv[0]); return 2; }
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--click") && i + 1 < argc && nclicks < 16) { sscanf(argv[++i], "%d,%d", &clicks[nclicks][0], &clicks[nclicks][1]); nclicks++; }
+        else if (!strcmp(argv[i], "--press") && i + 1 < argc) {   /* prova senza mani: tasti a intervalli di 1 s, es. right,up,up */
+            for (char *t = strtok(argv[++i], ","); t && npresses < 16; t = strtok(NULL, ",")) presses[npresses++] = SDL_GetKeyFromName(t);
+        }
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
     }
     if (!load(argv[1], MEM, MEMSZ) || !load(argv[2], SLOW, SLOWSZ)) return 2;
@@ -233,10 +237,11 @@ int main(int argc, char **argv) {
     SDL_Rect picture = { 0, 0, SCREEN_W, SCREEN_H * 6 / 5 };
 
     hw_write(0x09a, 0xc020);   /* INTENA: master + VERTB, come nel gioco acceso (il checkpoint non porta i registri) */
+    uint32_t clock_start = SDL_GetTicks() - 20 * vbl_frames;
     int running = 1, dirty = 1;
     for (int i = 0; i < nclicks; i++) {
         if (!click(clicks[i][0], clicks[i][1])) { fprintf(stderr, "nessun riquadro a %d,%d\n", clicks[i][0], clicks[i][1]); continue; }
-        game_step();
+        game_step(STEP_FRAMES);
         show_visible = 1;
         fprintf(stderr, "click %d,%d: passo eseguito, gruppo x=%u y=%u direzione=%u\n", clicks[i][0], clicks[i][1], rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
         dirty = 1;
@@ -264,14 +269,26 @@ int main(int argc, char **argv) {
         }
         SDL_RenderPresent(renderer);
         SDL_Event event;
-        if (SDL_WaitEventTimeout(&event, 100)) {
+        if (next_press < npresses && SDL_GetTicks() - clock_start > 1000u * (next_press + 1)) {
+            SDL_Event key = { .key = { .type = SDL_KEYDOWN, .keysym = { .sym = presses[next_press++] } } };
+            SDL_PushEvent(&key);
+        }
+        /* Il tempo scorre in tempo reale: un quadro (20 ms) per volta, anche senza input. */
+        uint32_t target = (SDL_GetTicks() - clock_start) / 20;   /* quadri che dovrebbero essere passati */
+        if (vbl_frames < target) {
+            unsigned due = target - vbl_frames;
+            game_step(due > 5 ? 5 : due);            /* mai più veloce del tempo reale */
+            show_visible = 1;
+            dirty = 1;
+        }
+        if (SDL_WaitEventTimeout(&event, 5)) {
             if (event.type == SDL_QUIT) running = 0;
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                 int win_w, win_h;
                 SDL_GetWindowSize(window, &win_w, &win_h);
                 int gx = event.button.x * SCREEN_W / win_w;
                 int gy = event.button.y * (SCREEN_H * 6 / 5) / win_h * 5 / 6;   /* togli l'altezza extra dei pixel */
-                if (click(gx, gy)) { game_step(); show_visible = 1; dirty = 1; }
+                if (click(gx, gy)) { game_step(1); show_visible = 1; dirty = 1; }
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 int code = 0;
@@ -285,10 +302,11 @@ int main(int argc, char **argv) {
                 case SDLK_d:     code = 4; break;   /* passo laterale a destra */
                 case SDLK_r: dirty = 1; break;
                 }
-                if (code) { post_event(2, code, 0, 0); game_step(); show_visible = 1; dirty = 1; }
+                if (code) { post_event(2, code, 0, 0); game_step(1); show_visible = 1; dirty = 1; }
             }
         }
     }
+    fprintf(stderr, "quadri emulati: %u, gruppo x=%u y=%u direzione=%u\n", (unsigned)vbl_frames, rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
