@@ -17,3 +17,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [La finestra SDL](2026-12-12-f.md) | Un frontend SDL2 mostra il frame del motore e gira la vista con le frecce |
 | [Il ciclo di gioco](2026-12-12-g.md) | Interrupt a 50 Hz, input del gioco e dispatcher degli eventi nel frontend SDL; girare e avanzare funzionano |
 | [File e salvataggi](2026-12-12-h.md) | Livello dos e volume GAMEDISK1: su SDL, provato con un autotest; nessun percorso reale del gioco ancora raggiunto |
+| [Alla ricerca di una scala](2026-12-12-i.md) | Esplorazione automatica e sonda sulla mappa: nessun percorso raggiunge i file, scala non trovata |

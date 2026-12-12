@@ -167,8 +167,10 @@ static FILE *file_at(uint32_t handle) {
     return handle >= 0x100u && i < MAX_FILES ? files[i] : NULL;
 }
 
+static int notable_call;   /* messo a 1 da un Open o da una chiamata non gestita: serve a --explore */
 void amiga_call(M68 *m, int n) {
     uint32_t a6 = m->a[6];
+    if ((a6 == DOS_BASE && n == 30) || a6 != DOS_BASE) notable_call = 1;
     char name[512];
     if (a6 == DOS_BASE) {
         switch (n) {
@@ -400,6 +402,94 @@ static int selftest(void) {
     return fails;
 }
 
+/* Esplorazione: visita in profondità gli stati (x, y, direzione) con i comandi del pannello e si
+ * ferma alla prima azione che apre un file o fa una chiamata non gestita (di solito una scala).
+ * Ogni livello di ricorsione tiene un'istantanea di memoria, quindi la profondità è limitata. */
+#define EXPLORE_DEPTH 90
+#define EXPLORE_FRAMES 20u
+typedef struct { uint8_t *mem, *slow; uint16_t creg[0x100]; uint32_t frames; } Snapshot;
+static void snap_save(Snapshot *s) {
+    memcpy(s->mem, MEM, MEMSZ); memcpy(s->slow, SLOW, SLOWSZ); memcpy(s->creg, CREG, sizeof CREG); s->frames = vbl_frames;
+}
+static void snap_load(const Snapshot *s) {
+    memcpy(MEM, s->mem, MEMSZ); memcpy(SLOW, s->slow, SLOWSZ); memcpy(CREG, s->creg, sizeof CREG);
+}
+static uint8_t visited[64][64][4];
+static int explore_path[EXPLORE_DEPTH * 3], explore_len, explore_states;
+static const char *action_name[3] = { "avanti", "gira a sinistra", "gira a destra" };
+static const int action_code[3] = { 2, 5, 6 };
+static int explore_from(int depth) {
+    Snapshot snap = { malloc(MEMSZ), malloc(SLOWSZ), {0}, 0 };
+    snap_save(&snap);
+    int found = 0;
+    for (int a = 0; a < 3 && !found; a++) {
+        snap_load(&snap);
+        notable_call = 0;
+        post_event(2, action_code[a], 0, 0);
+        game_step(EXPLORE_FRAMES);
+        explore_path[explore_len++] = a;
+        if (notable_call) {
+            fprintf(stderr, "trovato dopo %d azioni, gruppo x=%u y=%u direzione=%u:\n", explore_len, rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
+            for (int i = 0; i < explore_len; i++) fprintf(stderr, "  %s\n", action_name[explore_path[i]]);
+            found = 1;
+        } else {
+            unsigned x = rd16(A4 + 5952) & 63, y = rd16(A4 + 5954) & 63, d = rd16(A4 + 5956) & 3;
+            if (!visited[x][y][d] && depth + 1 < EXPLORE_DEPTH) {
+                visited[x][y][d] = 1;
+                explore_states++;
+                found = explore_from(depth + 1);
+            }
+        }
+        if (!found) explore_len--;
+    }
+    free(snap.mem); free(snap.slow);
+    return found;
+}
+/* Sonda: per ogni cella della mappa che contiene un oggetto con un livello di destinazione (byte 7
+ * dell'oggetto non nullo) prova ad entrarci da ciascuna direzione, partendo dalla cella accanto. */
+static int probe(void) {
+    Snapshot snap = { malloc(MEMSZ), malloc(SLOWSZ), {0}, 0 };
+    snap_save(&snap);
+    static const int dx[4] = { 0, 0, -1, 1 }, dy[4] = { -1, 1, 0, 0 };   /* direzione 0 nord, 1 sud, 2 ovest, 3 est */
+    int found = 0, tried = 0;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            uint32_t obj = rd32(0x9e643cu + 4u * (y * 64 + x)) & 0xfff;
+            if (!obj || !rd8(0x9e2d8cu + 20u * obj + 7)) continue;
+            for (int d = 0; d < 4; d++) {
+                int px = x - dx[d], py = y - dy[d];
+                if (px < 0 || py < 0 || px > 63 || py > 63) continue;
+                snap_load(&snap);
+                wr16(A4 + 5952, px); wr16(A4 + 5954, py); wr16(A4 + 5956, d);
+                notable_call = 0; tried++;
+                post_event(2, 2, 0, 0);
+                game_step(EXPLORE_FRAMES);
+                if (getenv("BC_TRACE")) fprintf(stderr, "da %d,%d dir %d verso %d,%d: ora x=%u y=%u\n", px, py, d, x, y, rd16(A4 + 5952), rd16(A4 + 5954));
+                if (notable_call) {
+                    fprintf(stderr, "chiamata di libreria entrando in x=%d y=%d (oggetto %u, tipo %u, byte7 %u) da x=%d y=%d direzione %d\n",
+                            x, y, (unsigned)obj, rd8(0x9e2d8cu + 20u * obj + 5), rd8(0x9e2d8cu + 20u * obj + 7), px, py, d);
+                    found++;
+                }
+            }
+        }
+    fprintf(stderr, "sonda: %d tentativi, %d con chiamate di libreria\n", tried, found);
+    free(snap.mem); free(snap.slow);
+    return found;
+}
+
+static int explore(void) {
+    visited[rd16(A4 + 5952) & 63][rd16(A4 + 5954) & 63][rd16(A4 + 5956) & 3] = 1;
+    int found = explore_from(0);
+    for (int y = 0; y < 64; y++) {
+        int any = 0; char row[65];
+        for (int x = 0; x < 64; x++) { row[x] = (visited[x][y][0] || visited[x][y][1] || visited[x][y][2] || visited[x][y][3]) ? '#' : '.'; any |= row[x] == '#'; }
+        row[64] = 0;
+        if (any) fprintf(stderr, "y=%2d %s\n", y, row);
+    }
+    fprintf(stderr, "%s; stati visitati: %d\n", found ? "scala trovata" : "nessuna azione ha aperto un file", explore_states + 1);
+    return found;
+}
+
 static void turn(int delta) {
     uint32_t direction = (rd16(A4 + 5956) + delta) & 3;
     wr16(A4 + 5956, direction);
@@ -415,7 +505,7 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    int clicks[16][2], nclicks = 0, selftest_run = 0;
+    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0;
     SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
@@ -429,6 +519,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) snprintf(data_dir, sizeof data_dir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) snprintf(save_dir, sizeof save_dir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--selftest")) selftest_run = 1;
+        else if (!strcmp(argv[i], "--explore")) explore_run = 1;
+        else if (!strcmp(argv[i], "--probe")) explore_run = 2;
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
     }
     if (!load(argv[1], MEM, MEMSZ) || !load(argv[2], SLOW, SLOWSZ)) return 2;
@@ -453,6 +545,8 @@ int main(int argc, char **argv) {
     SDL_Rect picture = { 0, 0, SCREEN_W, SCREEN_H * 6 / 5 };
 
     hw_write(0x09a, 0xc020);   /* INTENA: master + VERTB, come nel gioco acceso (il checkpoint non porta i registri) */
+    if (explore_run == 2) return probe() ? 0 : 1;
+    if (explore_run) return explore() ? 0 : 1;
     uint32_t clock_start = SDL_GetTicks() - 20 * vbl_frames;
     int running = 1, dirty = 1;
     for (int i = 0; i < nclicks; i++) {

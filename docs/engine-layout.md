@@ -192,6 +192,13 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - File: letture dai salvataggi poi dai dati (`--data`, `--saves`), scritture nei salvataggi. `--selftest` prova il livello.
 - Le routine che usano i file: lettura di livelli `f_06f952`, `f_074cc8`, `f_074e16`, `f_078f7e`; scritture `f_07010e` e simili; cambio livello `f_071678`.
 
+## Mappa del dungeon
+
+- Celle: tabella a `$9e643c`, 4 byte ciascuna, indice `y*64+x`; i 12 bit bassi sono il numero dell'oggetto (0 = niente).
+- Oggetti: tabella a `$9e2d8c`, 20 byte ciascuno; byte 5 tipo, byte 7 numero collegato (non è per forza un livello), parole a +8, +12, +14, +16.
+- Direzioni: 0 nord (y-1), 1 sud (y+1), 2 ovest (x-1), 3 est (x+1). Posizione e direzione del gruppo: `A4+5952`, `+5954`, `+5956`.
+- `engine-sdl --explore` e `--probe` esplorano senza finestra; finora nessuno dei due ha trovato un cambio di livello.
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
