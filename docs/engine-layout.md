@@ -153,6 +153,27 @@ capire: probabilmente un test di vertical blank o di un flag scritto da un
 interrupt che qui non gira). Il driver risponde `0` ("non gestito") a ogni
 lettura di registro custom non modellato.
 
+## Frontend SDL
+
+`sh scripts/build-sdl.sh` compila `scripts/engine-sdl.c` (SDL2) sul motore
+tradotto e apre una finestra con la vista del dungeon. Frecce sinistra e
+destra girano il gruppo (scrivono la direzione, `a4 + 5956`) e richiamano la
+routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
+--turn N` disegna un frame e salva l'immagine senza aprire la finestra.
+
+- Tutto ciò che tocca il sistema passa da SDL: finestra, texture, tastiera,
+  file. Il motore tradotto non conosce macOS, quindi lo stesso codice si
+  compila su Windows e Linux con `sdl2-config`.
+- La conversione dello schermo legge i 6 plane dal buffer di disegno
+  (tabella a `(1124,a5)`) e la palette dai registri `COLORxx` della copper
+  list a `$056ee4`; l'half-bright dimezza il valore a 8 bit, come PUAE.
+- Le quattro direzioni dal checkpoint danno viste diverse e plausibili
+  (corridoio, muri, apertura buia). Non sono confrontate con PUAE: l'unico
+  riferimento pixel per pixel resta il frame del checkpoint.
+- **Non è ancora un gioco**: manca il ciclo principale, gli interrupt a
+  50 Hz, l'input del gioco vero e l'audio. La finestra chiama a mano la
+  routine di disegno.
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
