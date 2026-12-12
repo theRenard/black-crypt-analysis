@@ -55,8 +55,10 @@ static void key_post(int raw_code, int released) {
     key_queue[key_head++ % sizeof key_queue] = (uint8_t)(raw_code | (released ? 0x80 : 0));
 }
 
+static uint16_t intreq;   /* INTREQ: richieste di interrupt in attesa (il VBL alza il bit 5) */
 int hw_read_hook(uint32_t off, uint32_t *v) {
     switch (off) {
+    case 0x01e: *v = intreq; return 1;                                                  /* INTREQR */
     case 0x00a: *v = ((uint32_t)(mouse_y8 & 0xff) << 8) | (mouse_x8 & 0xff); return 1;   /* JOY0DAT */
     case 0x016: *v = button_right ? 0xfbffu : 0xffffu; return 1;                          /* POTGOR: bit 10 = tasto destro */
     case 0x004: *v = 0; return 1;                                                         /* VPOSR */
@@ -88,6 +90,7 @@ static void channel_start(Channel *c) {
 }
 
 void hw_write_hook(uint32_t off, uint32_t v) {
+    if (off == 0x09c) { if (v & 0x8000) intreq |= v & 0x7fff; else intreq &= ~v; }   /* INTREQ */
     if (off >= 0x0a0 && off < 0x0e0) {
         audio_lock();
         Channel *c = &channel[(off - 0x0a0) >> 4];
@@ -372,6 +375,7 @@ static void vbl_tick(uint32_t pc) {
     if (pc == 0x75ff0u || pc == 0x7ddeeu || pc == 0x76028u || pc == 0x76062u) trace_pc(pc);
     /* $076e50: il gioco aspetta un evento e la coda è vuota: il passo è finito. */
     if (stepping && pc == 0x76e50u && vbl_frames >= step_until && rd16(0x9ebb70u + 326) == 0) longjmp(step_jb, 1);
+    if (tick_count % VBL_TICKS == VBL_TICKS - 1) intreq |= 0x0020;   /* il quadro è finito: VERTB in attesa */
     if (++tick_count % VBL_TICKS == 0 && !in_irq && (hw_read(0x01c) & 0x4020) == 0x4020) {
         in_irq = 1; run_vbl(); in_irq = 0; vbl_frames++;
     }
@@ -533,11 +537,11 @@ static int explore_from(int depth) {
         game_step(EXPLORE_FRAMES);
         explore_path[explore_len++] = a;
         if (notable_call) {
-            fprintf(stderr, "trovato dopo %d azioni, gruppo x=%u y=%u direzione=%u:\n", explore_len, rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
+            fprintf(stderr, "trovato dopo %d azioni, gruppo x=%u y=%u direzione=%u:\n", explore_len, rd16(A4 + 5954), rd16(A4 + 5952), rd16(A4 + 5956));
             for (int i = 0; i < explore_len; i++) fprintf(stderr, "  %s\n", action_name[explore_path[i]]);
             found = 1;
         } else {
-            unsigned x = rd16(A4 + 5952) & 63, y = rd16(A4 + 5954) & 63, d = rd16(A4 + 5956) & 3;
+            unsigned x = rd16(A4 + 5954) & 63, y = rd16(A4 + 5952) & 63, d = rd16(A4 + 5956) & 3;
             if (!visited[x][y][d] && depth + 1 < EXPLORE_DEPTH) {
                 visited[x][y][d] = 1;
                 explore_states++;
@@ -554,7 +558,7 @@ static int explore_from(int depth) {
 static int probe(void) {
     Snapshot snap = { malloc(MEMSZ), malloc(SLOWSZ), {0}, 0 };
     snap_save(&snap);
-    static const int dx[4] = { 0, 0, -1, 1 }, dy[4] = { -1, 1, 0, 0 };   /* direzione 0 nord, 1 sud, 2 ovest, 3 est */
+    static const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { 1, 0, -1, 0 };   /* direzione 0 sud (y+1), 1 est (x+1), 2 nord, 3 ovest */
     int found = 0, tried = 0;
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
@@ -564,11 +568,11 @@ static int probe(void) {
                 int px = x - dx[d], py = y - dy[d];
                 if (px < 0 || py < 0 || px > 63 || py > 63) continue;
                 snap_load(&snap);
-                wr16(A4 + 5952, px); wr16(A4 + 5954, py); wr16(A4 + 5956, d);
+                wr16(A4 + 5954, px); wr16(A4 + 5952, py); wr16(A4 + 5956, d);
                 notable_call = 0; tried++;
                 post_event(2, 2, 0, 0);
                 game_step(EXPLORE_FRAMES);
-                if (getenv("BC_TRACE")) fprintf(stderr, "da %d,%d dir %d verso %d,%d: ora x=%u y=%u\n", px, py, d, x, y, rd16(A4 + 5952), rd16(A4 + 5954));
+                if (getenv("BC_TRACE")) fprintf(stderr, "da %d,%d dir %d verso %d,%d: ora x=%u y=%u\n", px, py, d, x, y, rd16(A4 + 5954), rd16(A4 + 5952));
                 if (notable_call) {
                     fprintf(stderr, "chiamata di libreria entrando in x=%d y=%d (oggetto %u, tipo %u, byte7 %u) da x=%d y=%d direzione %d\n",
                             x, y, (unsigned)obj, rd8(0x9e2d8cu + 20u * obj + 5), rd8(0x9e2d8cu + 20u * obj + 7), px, py, d);
@@ -581,8 +585,28 @@ static int probe(void) {
     return found;
 }
 
+/* Prova a entrare in una cella precisa da ciascuna direzione (x, y della scala). */
+static int enter_cell(int x, int y) {
+    Snapshot snap = { malloc(MEMSZ), malloc(SLOWSZ), {0}, 0 };
+    snap_save(&snap);
+    static const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { 1, 0, -1, 0 };
+    int found = 0;
+    for (int d = 0; d < 4; d++) {
+        snap_load(&snap);
+        wr16(A4 + 5954, x - dx[d]); wr16(A4 + 5952, y - dy[d]); wr16(A4 + 5956, d);
+        notable_call = 0;
+        post_event(2, 2, 0, 0);
+        game_step(120);
+        fprintf(stderr, "da direzione %d: ora x=%u y=%u direzione=%u, chiamate di libreria: %s\n", d,
+                rd16(A4 + 5954), rd16(A4 + 5952), rd16(A4 + 5956), notable_call ? "sì" : "no");
+        found += notable_call;
+    }
+    free(snap.mem); free(snap.slow);
+    return found;
+}
+
 static int explore(void) {
-    visited[rd16(A4 + 5952) & 63][rd16(A4 + 5954) & 63][rd16(A4 + 5956) & 3] = 1;
+    visited[rd16(A4 + 5954) & 63][rd16(A4 + 5952) & 63][rd16(A4 + 5956) & 3] = 1;
     int found = explore_from(0);
     for (int y = 0; y < 64; y++) {
         int any = 0; char row[65];
@@ -622,7 +646,7 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0, sound[4] = {0};
+    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0, sound[4] = {0}, enter_xy[2] = {0};
     SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
@@ -640,6 +664,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav_path = argv[++i];
         else if (!strcmp(argv[i], "--explore")) explore_run = 1;
         else if (!strcmp(argv[i], "--probe")) explore_run = 2;
+        else if (!strcmp(argv[i], "--enter") && i + 1 < argc) { sscanf(argv[++i], "%d,%d", &enter_xy[0], &enter_xy[1]); explore_run = 3; }
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
     }
     if (!load(argv[1], MEM, MEMSZ) || !load(argv[2], SLOW, SLOWSZ)) return 2;
@@ -672,6 +697,7 @@ int main(int argc, char **argv) {
     }
     hw_write(0x096, 0x83c0);   /* DMACON: DMAEN, bitplane, copper, blitter; i canali audio li accende il gioco */
     hw_write(0x09a, 0xc020);   /* INTENA: master + VERTB, come nel gioco acceso (il checkpoint non porta i registri) */
+    if (explore_run == 3) return enter_cell(enter_xy[0], enter_xy[1]) ? 0 : 1;
     if (explore_run == 2) return probe() ? 0 : 1;
     if (explore_run) return explore() ? 0 : 1;
     uint32_t clock_start = SDL_GetTicks() - 20 * vbl_frames;
@@ -681,7 +707,7 @@ int main(int argc, char **argv) {
         if (!click(clicks[i][0], clicks[i][1])) { fprintf(stderr, "nessun riquadro a %d,%d\n", clicks[i][0], clicks[i][1]); continue; }
         game_step(STEP_FRAMES);
         show_visible = 1;
-        fprintf(stderr, "click %d,%d: passo eseguito, gruppo x=%u y=%u direzione=%u\n", clicks[i][0], clicks[i][1], rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
+        fprintf(stderr, "click %d,%d: passo eseguito, gruppo x=%u y=%u direzione=%u\n", clicks[i][0], clicks[i][1], rd16(A4 + 5954), rd16(A4 + 5952), rd16(A4 + 5956));
         dirty = 1;
     }
     for (int i = 0; i < abs(turns); i++) turn(turns > 0 ? 1 : -1);
@@ -745,7 +771,7 @@ int main(int argc, char **argv) {
         }
     }
     if (wav_path) { wav_write(); fprintf(stderr, "audio scritto in %s (%zu campioni)\n", wav_path, wav_frames); }
-    fprintf(stderr, "quadri emulati: %u, gruppo x=%u y=%u direzione=%u\n", (unsigned)vbl_frames, rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
+    fprintf(stderr, "quadri emulati: %u, gruppo x=%u y=%u direzione=%u\n", (unsigned)vbl_frames, rd16(A4 + 5954), rd16(A4 + 5952), rd16(A4 + 5956));
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

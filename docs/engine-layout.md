@@ -206,8 +206,10 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 
 - Celle: tabella a `$9e643c`, 4 byte ciascuna, indice `y*64+x`; i 12 bit bassi sono il numero dell'oggetto (0 = niente).
 - Oggetti: tabella a `$9e2d8c`, 20 byte ciascuno; byte 5 tipo, byte 7 numero collegato (non è per forza un livello), parole a +8, +12, +14, +16.
-- Direzioni: 0 nord (y-1), 1 sud (y+1), 2 ovest (x-1), 3 est (x+1). Posizione e direzione del gruppo: `A4+5952`, `+5954`, `+5956`.
-- `engine-sdl --explore` e `--probe` esplorano senza finestra; finora nessuno dei due ha trovato un cambio di livello.
+- Posizione e direzione del gruppo: `A4+5952` è la riga (y), `A4+5954` la colonna (x), `A4+5956` la direzione. Direzioni: 0 sud (y+1), 1 est (x+1), 2 nord (y-1), 3 ovest (x-1). Prima di una correzione gli strumenti li avevano scambiati.
+- Oggetti di una cella: lista concatenata (parola a +18, 12 bit bassi). Tipo a +5: 17 muro/porta, 18 trasportatore (teletrasporto o scala), 20 variante. Per il tipo 18: parola +10 = 0 se attivo, +12 e +14 coordinate di arrivo, +16 sottotipo (2 e 3 fanno cambiare livello se il byte +7 non è zero, 4 solo sposta), byte +7 livello di destinazione.
+- La scala del livello nel checkpoint: cella x=49, y=23 (oggetto 225, destinazione livello 2). Altri trasportatori senza livello: (5,18), (37,28).
+- `engine-sdl --explore`, `--probe` e `--enter X,Y` provano senza finestra.
 
 ## Punti aperti
 
