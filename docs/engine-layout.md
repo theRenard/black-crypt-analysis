@@ -131,18 +131,27 @@ Risultato con argomento `1`, confrontando con il frame di PUAE
 
 - la routine ritorna con lo stack bilanciato, in circa 1,17 milioni di
   cicli;
-- nella vista (x 16–207, y 0–139) 25.717 pixel su 26.880 sono identici:
-  muri, soffitto, pavimento e l'ornamento centrale;
-- gli 1.163 pixel diversi stanno tutti in un riquadro (x 77–127, y 58–84):
-  è l'oggetto sul pavimento, che questa routine non disegna;
-- nelle prime due colonne di byte (x 0–15, righe 0–139) il buffer contiene
-  rumore: da capire se è un residuo che la routine non sovrascrive o un
-  errore del blitter funzionale con le maschere di bordo;
-- pannelli e barra dei personaggi (fuori dalla vista) non cambiano.
+- **tutti i 64.000 pixel dello schermo coincidono con PUAE**: muri,
+  soffitto, pavimento, l'oggetto sul pavimento, la striscia di sinistra,
+  pannelli e barra dei personaggi (questi ultimi non sono ridisegnati da
+  questa routine, ma restano uguali);
+- il disegno usa pochi blit (36 in tutto) per le forme mascherate; il
+  grosso della vista è copiato dalla CPU.
+
+**Un errore del runtime del kit, trovato e corretto.** Nella prima
+versione mancavano l'oggetto e una striscia di 16 pixel a sinistra. Non
+erano routine non chiamate: il blitter funzionale del kit maschera i
+puntatori a 19 bit (`& 0x7fffe`, cioè 512 KB di chip RAM, come l'OCS) e
+qui la chip RAM è da 2 MB. Le forme con sorgente sopra 512 KB (qui
+`$0a0350`, `$0c2a66`) venivano lette da `$020350` e `$042a66`.
+`translate-engine.sh` sostituisce la maschera con `MEMSZ - 2`.
+`scripts/blit-test.c` ripete uno di quei blit da solo e lo confronta con
+il modello `(A&B)|(~A&C)`.
 
 Con argomento `0` la routine non termina (resta in un'attesa, da
 capire: probabilmente un test di vertical blank o di un flag scritto da un
-interrupt che qui non gira).
+interrupt che qui non gira). Il driver risponde `0` ("non gestito") a ogni
+lettura di registro custom non modellato.
 
 ## Punti aperti
 

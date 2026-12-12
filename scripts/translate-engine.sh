@@ -66,6 +66,18 @@ while :; do
     [ -f "$out/frontiers.json" ] || { cat "$out/recomp.log" >&2; exit 1; }
     python3 -I scripts/engine-flow.py "$out/ram.bin" "$out/frontiers.json" "$out/flow-args.txt"
 done
+# Il runtime del kit maschera i puntatori del blitter a 19 bit (512 KB di chip RAM, OCS):
+# qui la chip RAM è da 2 MB, quindi la maschera segue MEMSZ. Senza, ogni blit con sorgente
+# o destinazione sopra 512 KB legge e scrive nel posto sbagliato.
+python3 -I - "$out/engine.c" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+old = "& 0x7fffeu;   /* DMA ignores bit 0 */"
+if old not in text:
+    raise SystemExit("maschera dei puntatori del blitter non trovata: il kit è cambiato?")
+open(path, "w").write(text.replace(old, "& (MEMSZ - 2u);   /* DMA ignores bit 0 */", 1))
+PY
 echo "tradotto in $pass passaggi"
 wc -l "$out/engine.c"
 

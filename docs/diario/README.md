@@ -13,3 +13,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [Il motore in PUAE e lo schermo EHB](2026-12-12-b.md) | Confronto del motore con la memoria di PUAE, conferma dello schermo EHB |
 | [Il motore diventa C](2026-12-12-c.md) | Traduzione del motore con l'Amiga RE Kit, frontiere risolte a passaggi, primo collegamento |
 | [Il primo frame del dungeon](2026-12-12-d.md) | Il motore tradotto disegna la vista: pixel identici a PUAE, tranne gli oggetti a terra |
+| [Il blitter del kit e la memoria a 2 MB](2026-12-12-e.md) | Un errore di maschera nel blitter del kit: dopo la correzione lo schermo coincide pixel per pixel |
