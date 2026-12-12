@@ -23,3 +23,4 @@ File names only serve to keep the entries in order.
 | [The staircase and the parent process](2026-12-12-l.md) | Staircase found (49,23); the level change requires the parent process via Exec messages; axes fixed |
 | [The level change](2026-12-12-m.md) | A minimal native parent answers the engine's messages; the staircase loads level 2 and the map changes |
 | [Everything in English](2026-12-12-n.md) | Docs, scripts, site and file names translated to English |
+| [A page about the game](2026-12-12-o.md) | History with sources, links and a map of the archive files |

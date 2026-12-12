@@ -4,7 +4,7 @@
 
 The goal of the project is a native, cross-platform port (via SDL) of the complete
 Amiga version, which includes the assets from the local WHDLoad archive and saves
-to ordinary files. The first verified target is macOS Apple Silicon. The [project plan](docs/project-plan.md) lays out
+to ordinary files. The first verified target is macOS Apple Silicon. For the game itself (history, sources, the files of the archive) see [the game](docs/the-game.md). The [project plan](docs/project-plan.md) lays out
 the technical approach, the acceptance checks and the handoff from `bcdfp`.
 The current playable path
 uses the original game through PUAE. The [title probe on Android](docs/android-intro.md)
