@@ -7,7 +7,7 @@ I termini tecnici sono spiegati nel [glossario](../note/glossario/).
 
 ## Dove vogliamo arrivare
 
-Una `Black Crypt.app` per [Apple Silicon](../note/glossario/#apple-silicon), giocabile dal titolo al finale. Il gioco completo gira già sul Mac tramite l'[emulatore](../note/glossario/#emulatore) [PUAE](../note/glossario/#puae): il port nativo è la sfida.
+Un port nativo e universale (via [SDL](../note/glossario/#sdl): macOS, Windows, Linux…), giocabile dal titolo al finale, con [Apple Silicon](../note/glossario/#apple-silicon) come primo bersaglio. Il gioco completo gira già sul Mac tramite l'[emulatore](../note/glossario/#emulatore) [PUAE](../note/glossario/#puae): il port nativo è la sfida.
 
 ## La strada
 

@@ -1,26 +1,31 @@
-# Black Crypt su Apple Silicon
+# Black Crypt, port nativo universale
 
 > I termini tecnici sono spiegati nel [glossario](glossario.md).
 
 ## Risultato atteso
 
-Produrre `Black Crypt.app` per macOS Apple Silicon, giocabile dall'avvio
-a freddo fino al finale. L'app va compilata in locale a partire dal
+Produrre un port nativo e multipiattaforma, giocabile dall'avvio a freddo
+fino al finale. Il nucleo del gioco non deve dipendere da un sistema
+operativo: display, audio, input e file passano per [SDL](glossario.md#sdl),
+quindi lo stesso codice gira su macOS, Windows, Linux e, in prospettiva,
+Android e iOS. macOS Apple Silicon (`Black Crypt.app`) è il primo bersaglio
+verificato. L'app va compilata in locale a partire dal
 `Black Crypt.lha` dell'utente e deve includere al suo interno la grafica,
 l'audio e i dati di gioco originali. Una volta compilata, l'app deve
 avviarsi senza l'archivio accanto. L'archivio sorgente, le ROM, gli asset
 estratti e l'app assemblata restano fuori da Git. Android è in pausa.
 
 Il requisito è la parità funzionale: regole, contenuti, progressione e
-controlli devono corrispondere alla versione Amiga. Dove ha senso si usano
-i servizi di macOS per display, audio, input e accesso al filesystem. PUAE
+controlli devono corrispondere alla versione Amiga. Per display, audio, input
+e accesso al filesystem si usa SDL, senza chiamate specifiche di una
+piattaforma nel nucleo. PUAE
 è il riferimento per il comportamento. I confronti di pixel, registri e
 memoria aiutano a diagnosticare differenze specifiche. L'accettazione
 dipende da quanto le differenze incidono sul gameplay.
 
 Gli slot di salvataggio originali vanno esposti tramite i menu del gioco.
-Le operazioni di salvataggio si appoggiano a normali file scrivibili su
-macOS, in una directory di dati applicativi per utente, separata
+Le operazioni di salvataggio si appoggiano a normali file scrivibili,
+in una directory di dati applicativi per utente (su SDL, `SDL_GetPrefPath`), separata
 dall'archivio e dall'output della build. Un salvataggio deve sopravvivere
 alla chiusura e al riavvio dell'eseguibile. Vanno verificati creazione,
 sovrascrittura, caricamento e gestione degli errori, compresa la
@@ -44,7 +49,7 @@ questione a parte.
 3. **Fornire un runtime riusabile.** Riusare il supporto già verificato
    per memoria guest, timing e comportamento del chipset. Modellare le
    chiamate AmigaOS che il programma usa davvero e collegare display,
-   input, audio e operazioni sui file a macOS. Segnalare le operazioni non
+   input, audio e operazioni sui file a SDL. Segnalare le operazioni non
    supportate con PC guest, modulo e contesto della chiamata, conservando
    abbastanza stato per riprodurle.
 4. **Verificare in parallelo all'implementazione.** Usare replay

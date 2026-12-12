@@ -1,10 +1,10 @@
-# Black Crypt su macOS
+# Black Crypt, port nativo universale
 
 > I termini tecnici sono spiegati nel [glossario](docs/glossario.md).
 
-L'obiettivo del progetto è un'app nativa per Apple Silicon della versione
+L'obiettivo del progetto è un port nativo e multipiattaforma (tramite SDL) della versione
 Amiga completa, che includa gli asset dall'archivio WHDLoad locale e salvi
-su normali file macOS. Il [piano di progetto](docs/project-plan.md) riporta
+su normali file. Il primo bersaglio verificato è macOS Apple Silicon. Il [piano di progetto](docs/project-plan.md) riporta
 l'approccio tecnico, i controlli di accettazione e il passaggio di consegne da `bcdfp`.
 L'attuale percorso giocabile
 usa il gioco originale tramite PUAE. Il [probe del titolo su Android](docs/android-intro.md)
