@@ -31,6 +31,8 @@ static uint32_t tick_count, last_pc;
 #include <setjmp.h>
 static jmp_buf step_jb;
 static int stepping;
+static uint32_t vbl_frames, step_until;
+#define STEP_FRAMES 30u   /* un passo dura almeno 30 quadri (0,6 s): i comandi aspettano i timer del gioco */
 static void vbl_tick(uint32_t pc);
 #define COV_TICK(pc) vbl_tick(pc)
 #define HW_HOOK
@@ -95,9 +97,9 @@ static int in_irq;
 static void vbl_tick(uint32_t pc) {
     last_pc = pc;
     /* $076e50: il gioco aspetta un evento e la coda è vuota: il passo è finito. */
-    if (stepping && pc == 0x76e50u && rd16(0x9ebb70u + 326) == 0) longjmp(step_jb, 1);
+    if (stepping && pc == 0x76e50u && vbl_frames >= step_until && rd16(0x9ebb70u + 326) == 0) longjmp(step_jb, 1);
     if (++tick_count % VBL_TICKS == 0 && !in_irq && (hw_read(0x01c) & 0x4020) == 0x4020) {
-        in_irq = 1; run_vbl(); in_irq = 0;
+        in_irq = 1; run_vbl(); in_irq = 0; vbl_frames++;
     }
     if (tick_count == WATCHDOG_TICKS) { fprintf(stderr, "bloccato vicino a pc=%06x\n", (unsigned)pc); exit(6); }
 }
@@ -174,6 +176,7 @@ static void game_step(void) {
     m.a[4] = A4;
     m.a[7] = 0x9f4f00u;
     push32(&m, 0x7fff0u);
+    step_until = vbl_frames + STEP_FRAMES;
     if (setjmp(step_jb) == 0) { stepping = 1; f_0647d8(&m); }
     stepping = 0;
 }

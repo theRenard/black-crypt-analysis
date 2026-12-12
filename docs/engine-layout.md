@@ -181,6 +181,7 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - Comandi del pannello: tabella a `344,a5`, 10 byte per riquadro (x1, y1, x2, y2, codice a +8, maschera tasti a +9). Il click sinistro ha maschera `$20`.
 - Interrupt: `$075a28` mette in coda 11 task e li esegue a catena. Il flag di attesa dei cambi buffer è `1133,a5`.
 - Nel frontend (`engine-sdl.c`) l'handler gira ogni 14.000 istruzioni tradotte, con INTENA a `$c020`, e il passo di gioco finisce quando si arriva a `$076e50` con la coda vuota.
+- I comandi di movimento (`$064a3e`) aspettano un timer del gioco: se è occupato vanno in coda (`7868,a4`). Un passo deve durare qualche decina di quadri VBL (30 nel frontend) perché il comando parta.
 - Lo schermo da mostrare dopo un passo è il buffer visibile (`1128,a5`), non quello di disegno.
 
 ## Punti aperti
