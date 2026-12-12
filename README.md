@@ -15,6 +15,14 @@ percorso del titolo nell'esecuzione WHDLoad completa. L'eseguibile principale è
 `BlackCrypt/data/BlackCrypt`. Carica e chiama `bcdfq`, che apre
 `bcdfr`. Il bootstrap `bcdft` descritto più sotto è stato verificato separatamente.
 
+## Stato del port
+
+Il motore del dungeon (`bcdft`) è tradotto in C e gira in una finestra SDL
+(`sh scripts/build-sdl.sh --saves DIR`): vista, movimento, audio, file e cambio
+di livello dalle scale funzionano nel checkpoint del dungeon; manca ancora
+l'avvio da zero. Vedi lo stato in [project-plan.md](docs/project-plan.md) e il
+[diario](docs/diario/README.md).
+
 ## Giocare la copia locale su macOS
 
 Con RetroArch e il suo core PUAE arm64 installati, questo comando avvia

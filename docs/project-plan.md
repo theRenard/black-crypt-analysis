@@ -113,6 +113,20 @@ checkpoint PUAE ripristinabile, con registri della CPU e dump di memoria.
 Come riferimento usare l'[avvio e lo scambio di messaggi misurati](amiga-research.md)
 e il [workflow dei checkpoint](checkpoints.md).
 
+## Stato del motore del dungeon (`bcdft`)
+
+Il motore è tradotto in C dalla memoria del checkpoint PUAE del dungeon e gira
+dentro un frontend SDL (`scripts/build-sdl.sh`, circa 8 secondi a `-O0`).
+Funziona: la vista identica a PUAE sull'intero schermo, ciclo di gioco a 50 Hz,
+girare, avanzare e i click sul pannello, audio dei 4 canali di Paula (non
+ascoltato né confrontato), file e salvataggi su SDL (`--saves`, `--data`), e il
+cambio di livello dalla scala (49,23) con un processo padre nativo minimo.
+Mancano: il testo del pannello (comando 10 del padre), i comandi 0, 1, 8, 9 del
+padre, il confronto con PUAE del livello 2 e dell'audio, il salvataggio, il
+mouse e la tastiera veri via registri, e la partenza da zero (menu, creazione
+del party) senza checkpoint. Dettagli in [engine-layout.md](engine-layout.md)
+e nel [diario](diario/README.md).
+
 ## Ripartire da questo checkout
 
 - Leggere il [README](../README.md) e lanciare `git status --short` prima
@@ -137,3 +151,10 @@ e il [workflow dei checkpoint](checkpoints.md).
   significativi e le prime divergenze. Fermarsi solo per un blocco
   concreto che richieda l'intervento di Daniele, indicando l'ultimo
   controllo riuscito e da dove ripartire.
+
+Per il motore del dungeon: leggere l'ultima voce del [diario](diario/README.md)
+e [engine-layout.md](engine-layout.md), poi lanciare
+`sh scripts/translate-engine.sh` (circa 15 secondi) e
+`sh scripts/build-sdl.sh --saves DIR`, con in `DIR` una copia dei salvataggi
+WHDLoad. Prossimi passi: disegnare il testo del padre, capire i suoi altri
+comandi e confrontare con PUAE.
