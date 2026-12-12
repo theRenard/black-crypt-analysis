@@ -21,6 +21,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <dirent.h>
 /* Interrupt a 50 Hz emulato in modo minimo: ogni VBL_TICKS istruzioni tradotte alza il flag
  * "è passato un vblank" ($1300,a5) e incrementa il contatore di quadri (1302,a5), che è
  * ciò che il gioco aspetta nei cicli di attesa. I task completi del VBL ($075a28) non girano
@@ -81,6 +83,174 @@ uint8_t cia_read_hook(uint32_t a) {
     return 0;
 }
 void cia_write_hook(uint32_t a, uint8_t v) { (void)a; (void)v; }
+
+/* Chiamate di libreria AmigaOS: il motore le fa con jsr (-N,a6); a6 dice la libreria. */
+#define EXEC_BASE      0x9d5276u
+#define DOS_BASE       0x9d9cc0u
+#define INTUITION_BASE 0x9d8d24u
+#define GRAPHICS_BASE  0x9d6e1eu
+static const char *lib_name(uint32_t a6) {
+    return a6 == EXEC_BASE ? "exec" : a6 == DOS_BASE ? "dos" : a6 == INTUITION_BASE ? "intuition" :
+           a6 == GRAPHICS_BASE ? "graphics" : "?";
+}
+/* Volume GAMEDISK1: e salvataggi. Le letture cercano prima nella cartella dei salvataggi e poi in
+ * quella dei dati del gioco; le scritture vanno sempre nei salvataggi. I nomi si cercano senza
+ * badare alle maiuscole, come su un disco Amiga. */
+static char data_dir[1024] = "inputs/BlackCrypt/data";
+static char save_dir[1024] = "";
+#define MAX_FILES 32
+static FILE *files[MAX_FILES];
+static uint32_t heap_next = 0xe0000u, heap_end = 0xff000u;   /* zona di chip RAM libera nel checkpoint */
+
+static void guest_string(uint32_t a, char *out, size_t size) {
+    size_t i = 0;
+    while (i + 1 < size && (out[i] = (char)rd8(a + i)) != 0) i++;
+    out[i] = 0;
+}
+
+/* Cerca "name" dentro "dir" ignorando le maiuscole; scrive il percorso trovato in out. */
+static int find_ci(const char *dir, const char *name, char *out, size_t size) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s", dir);
+    const char *part = name;
+    while (*part) {
+        char comp[256];
+        size_t n = 0;
+        while (part[n] && part[n] != '/') n++;
+        snprintf(comp, sizeof comp, "%.*s", (int)n, part);
+        DIR *d = opendir(path);
+        if (!d) return 0;
+        struct dirent *e;
+        int found = 0;
+        while ((e = readdir(d)) != NULL)
+            if (!strcasecmp(e->d_name, comp)) { size_t l = strlen(path); snprintf(path + l, sizeof path - l, "/%s", e->d_name); found = 1; break; }
+        closedir(d);
+        if (!found) return 0;
+        part += n;
+        if (*part == '/') part++;
+    }
+    snprintf(out, size, "%s", path);
+    return 1;
+}
+
+static const char *strip_volume(const char *name) {
+    const char *colon = strchr(name, ':');
+    return colon ? colon + 1 : name;
+}
+
+static int resolve(const char *guest_name, int for_write, char *out, size_t size) {
+    const char *name = strip_volume(guest_name);
+    if (for_write) {
+        snprintf(out, size, "%s/%s", save_dir, name);
+        return 1;
+    }
+    if (save_dir[0] && find_ci(save_dir, name, out, size)) return 1;
+    return find_ci(data_dir, name, out, size);
+}
+
+static int io_error;
+
+static uint32_t file_open(const char *guest_name, uint32_t mode) {
+    char path[1024];
+    int writing = mode == 1006 || mode == 1004;
+    if (!resolve(guest_name, writing, path, sizeof path)) { io_error = 205; return 0; }
+    FILE *f = fopen(path, mode == 1006 ? "wb" : mode == 1004 ? "r+b" : "rb");
+    if (!f && mode == 1004) f = fopen(path, "w+b");
+    if (!f) { io_error = 205; return 0; }
+    for (int i = 0; i < MAX_FILES; i++)
+        if (!files[i]) { files[i] = f; return 0x100u + 4u * (uint32_t)i; }
+    fclose(f);
+    return 0;
+}
+static FILE *file_at(uint32_t handle) {
+    uint32_t i = (handle - 0x100u) / 4u;
+    return handle >= 0x100u && i < MAX_FILES ? files[i] : NULL;
+}
+
+void amiga_call(M68 *m, int n) {
+    uint32_t a6 = m->a[6];
+    char name[512];
+    if (a6 == DOS_BASE) {
+        switch (n) {
+        case 30:                                   /* Open(name=d1, mode=d2) */
+            guest_string(m->d[1], name, sizeof name);
+            m->d[0] = file_open(name, m->d[2]);
+            if (getenv("BC_TRACE")) fprintf(stderr, "[dos] Open(\"%s\", %u) -> %x\n", name, (unsigned)m->d[2], (unsigned)m->d[0]);
+            return;
+        case 36: {                                 /* Close(fh=d1) */
+            FILE *f = file_at(m->d[1]);
+            if (f) { fclose(f); files[(m->d[1] - 0x100u) / 4u] = NULL; }
+            m->d[0] = 1;
+            return;
+        }
+        case 42: {                                 /* Read(fh=d1, buf=d2, len=d3) */
+            FILE *f = file_at(m->d[1]);
+            uint32_t got = 0;
+            if (f) {
+                uint8_t chunk[4096];
+                while (got < m->d[3]) {
+                    size_t want = m->d[3] - got < sizeof chunk ? m->d[3] - got : sizeof chunk;
+                    size_t r = fread(chunk, 1, want, f);
+                    for (size_t i = 0; i < r; i++) wr8(m->d[2] + got + i, chunk[i]);
+                    got += (uint32_t)r;
+                    if (r < want) break;
+                }
+            }
+            m->d[0] = f ? got : (uint32_t)-1;
+            return;
+        }
+        case 48: {                                 /* Write(fh=d1, buf=d2, len=d3) */
+            FILE *f = file_at(m->d[1]);
+            uint32_t put = 0;
+            if (f)
+                for (; put < m->d[3]; put++) fputc((int)rd8(m->d[2] + put), f);
+            m->d[0] = f ? put : (uint32_t)-1;
+            return;
+        }
+        case 66: {                                 /* Seek(fh=d1, pos=d2, mode=d3: -1 inizio, 0 qui, 1 fine) */
+            FILE *f = file_at(m->d[1]);
+            if (!f) { m->d[0] = (uint32_t)-1; return; }
+            long old = ftell(f);
+            fseek(f, (long)(int32_t)m->d[2], (int32_t)m->d[3] < 0 ? SEEK_SET : m->d[3] == 0 ? SEEK_CUR : SEEK_END);
+            m->d[0] = (uint32_t)old;
+            return;
+        }
+        case 84: {                                 /* Lock(name=d1, mode=d2): vale se il file o la cartella esistono */
+            char path[1024];
+            guest_string(m->d[1], name, sizeof name);
+            m->d[0] = (!*strip_volume(name) || resolve(name, 0, path, sizeof path)) ? 0x80u : 0;
+            if (!m->d[0]) io_error = 205;
+            return;
+        }
+        case 90: case 96: m->d[0] = m->d[1]; return;   /* UnLock, DupLock */
+        case 126: m->d[0] = 0; return;                  /* CurrentDir */
+        case 132: m->d[0] = (uint32_t)io_error; return; /* IoErr */
+        case 198: m->d[0] = 0; return;                  /* Delay: il tempo lo fa il VBL */
+        }
+    } else if (a6 == EXEC_BASE) {
+        switch (n) {
+        case 198: {                                /* AllocMem(size=d0, flags=d1): dalla zona libera, azzerata */
+            uint32_t size = (m->d[0] + 7u) & ~7u;
+            if (heap_next + size > heap_end) { m->d[0] = 0; return; }
+            for (uint32_t i = 0; i < size; i++) wr8(heap_next + i, 0);
+            m->d[0] = heap_next;
+            heap_next += size;
+            return;
+        }
+        case 210: return;                           /* FreeMem: non si restituisce */
+        case 408: case 552: {                       /* OldOpenLibrary / OpenLibrary(name=a1) */
+            guest_string(m->a[1], name, sizeof name);
+            m->d[0] = !strcmp(name, "dos.library") ? DOS_BASE : !strcmp(name, "intuition.library") ? INTUITION_BASE :
+                      !strcmp(name, "graphics.library") ? GRAPHICS_BASE : 0;
+            return;
+        }
+        case 414: return;                           /* CloseLibrary */
+        }
+    }
+    fprintf(stderr, "[libreria] %s -%d non gestita (d0=%x d1=%x d2=%x d3=%x a0=%x a1=%x)\n", lib_name(a6), n,
+            (unsigned)m->d[0], (unsigned)m->d[1], (unsigned)m->d[2], (unsigned)m->d[3], (unsigned)m->a[0], (unsigned)m->a[1]);
+    m->d[0] = 0;
+}
 
 /* Esegue l'handler del livello 3 ($075a28) come farebbe la CPU: stack proprio con un frame
  * di eccezione (SR, PC) che l'rte finale ritira. Il gioco lo maschera con INTENA. */
@@ -192,6 +362,44 @@ static int click(int x, int y) {
     return 0;
 }
 
+/* Prova del livello dos: scrive, rilegge, cerca e confronta con un file dei dati. */
+static int selftest(void) {
+    const uint32_t scratch = 0xff800u;
+    M68 m;
+    int fails = 0;
+#define NAME(str) do { for (size_t i_ = 0; i_ <= strlen(str); i_++) wr8(scratch + i_, (uint8_t)(str)[i_]); } while (0)
+#define CALL(base, n, d1, d2, d3) do { memset(&m, 0, sizeof m); m.a[6] = (base); m.d[1] = (d1); m.d[2] = (d2); m.d[3] = (d3); amiga_call(&m, (n)); } while (0)
+#define CHECK(cond, what) do { if (!(cond)) { fprintf(stderr, "FALLITO: %s\n", what); fails++; } else fprintf(stderr, "ok: %s\n", what); } while (0)
+    NAME("GAMEDISK1:Prova.DAT");
+    CALL(DOS_BASE, 30, scratch, 1006, 0); uint32_t fh = m.d[0];
+    CHECK(fh != 0, "Open(NEWFILE)");
+    for (int i = 0; i < 16; i++) wr8(scratch + 0x100 + i, (uint8_t)(i * 7));
+    CALL(DOS_BASE, 48, fh, scratch + 0x100, 16);
+    CHECK(m.d[0] == 16, "Write 16 byte");
+    CALL(DOS_BASE, 36, fh, 0, 0);
+    NAME("prova.dat");   /* minuscolo: va trovato lo stesso */
+    CALL(DOS_BASE, 30, scratch, 1005, 0); fh = m.d[0];
+    CHECK(fh != 0, "Open(OLDFILE) senza badare alle maiuscole");
+    CALL(DOS_BASE, 66, fh, 4, (uint32_t)-1);
+    CALL(DOS_BASE, 42, fh, scratch + 0x200, 8);
+    CHECK(m.d[0] == 8 && rd8(scratch + 0x200) == 28 && rd8(scratch + 0x207) == 77, "Seek + Read dopo la scrittura");
+    CALL(DOS_BASE, 36, fh, 0, 0);
+    NAME("GAMEDISK1:bcdfa");
+    CALL(DOS_BASE, 30, scratch, 1005, 0); fh = m.d[0];
+    CHECK(fh != 0, "Open di un file dei dati");
+    CALL(DOS_BASE, 42, fh, scratch + 0x300, 4);
+    char path[1024]; snprintf(path, sizeof path, "%s/bcdfa", data_dir);
+    FILE *host = fopen(path, "rb"); uint8_t head[4] = {0}; if (host) { if (fread(head, 1, 4, host) != 4) head[0] = 0xff; fclose(host); }
+    CHECK(m.d[0] == 4 && rd8(scratch + 0x300) == head[0] && rd8(scratch + 0x303) == head[3], "Read uguale al file sul disco");
+    CALL(DOS_BASE, 36, fh, 0, 0);
+    NAME("GAMEDISK1:nonesiste");
+    CALL(DOS_BASE, 30, scratch, 1005, 0);
+    CHECK(m.d[0] == 0, "Open di un file che non c'è fallisce");
+    CALL(DOS_BASE, 132, 0, 0, 0);
+    CHECK(m.d[0] == 205, "IoErr dice oggetto non trovato (205)");
+    return fails;
+}
+
 static void turn(int delta) {
     uint32_t direction = (rd16(A4 + 5956) + delta) & 3;
     wr16(A4 + 5956, direction);
@@ -207,7 +415,7 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    int clicks[16][2], nclicks = 0;
+    int clicks[16][2], nclicks = 0, selftest_run = 0;
     SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
@@ -218,10 +426,18 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--press") && i + 1 < argc) {   /* prova senza mani: tasti a intervalli di 1 s, es. right,up,up */
             for (char *t = strtok(argv[++i], ","); t && npresses < 16; t = strtok(NULL, ",")) presses[npresses++] = SDL_GetKeyFromName(t);
         }
+        else if (!strcmp(argv[i], "--data") && i + 1 < argc) snprintf(data_dir, sizeof data_dir, "%s", argv[++i]);
+        else if (!strcmp(argv[i], "--saves") && i + 1 < argc) snprintf(save_dir, sizeof save_dir, "%s", argv[++i]);
+        else if (!strcmp(argv[i], "--selftest")) selftest_run = 1;
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
     }
     if (!load(argv[1], MEM, MEMSZ) || !load(argv[2], SLOW, SLOWSZ)) return 2;
 
+    if (!save_dir[0]) {   /* salvataggi: la cartella dei dati utente di SDL (su ogni piattaforma) */
+        char *pref = SDL_GetPrefPath("BlackCrypt", "port");
+        if (pref) { snprintf(save_dir, sizeof save_dir, "%s", pref); size_t l = strlen(save_dir); if (l && save_dir[l - 1] == '/') save_dir[l - 1] = 0; SDL_free(pref); }
+    }
+    if (selftest_run) return selftest() ? 1 : 0;
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_Window *window = SDL_CreateWindow("Black Crypt", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                           960, 720, shot ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE);

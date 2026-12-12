@@ -185,6 +185,13 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - Nella finestra il gioco avanza in tempo reale (un quadro ogni 20 ms, mai più veloce del tempo reale); con `--press right,up,up` si provano i tasti a intervalli di 1 s anche senza schermo (`SDL_VIDEODRIVER=dummy`).
 - Lo schermo da mostrare dopo un passo è il buffer visibile (`1128,a5`), non quello di disegno.
 
+## Chiamate di libreria
+
+- Gli stub `lib_mN` chiamano `amiga_call(m, N)` (frontend); `a6` dice la libreria: exec `$9d5276`, dos `$9d9cc0`, intuition `$9d8d24`, graphics `$9d6e1e` (valori di questo checkpoint).
+- Gestite: dos Open/Close/Read/Write/Seek/Lock/UnLock/DupLock/CurrentDir/IoErr/Delay; exec AllocMem/FreeMem/OpenLibrary/OldOpenLibrary/CloseLibrary. Le altre stampano "non gestita" e restituiscono 0.
+- File: letture dai salvataggi poi dai dati (`--data`, `--saves`), scritture nei salvataggi. `--selftest` prova il livello.
+- Le routine che usano i file: lettura di livelli `f_06f952`, `f_074cc8`, `f_074e16`, `f_078f7e`; scritture `f_07010e` e simili; cambio livello `f_071678`.
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di

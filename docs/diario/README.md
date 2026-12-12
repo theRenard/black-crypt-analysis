@@ -16,3 +16,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [Il blitter del kit e la memoria a 2 MB](2026-12-12-e.md) | Un errore di maschera nel blitter del kit: dopo la correzione lo schermo coincide pixel per pixel |
 | [La finestra SDL](2026-12-12-f.md) | Un frontend SDL2 mostra il frame del motore e gira la vista con le frecce |
 | [Il ciclo di gioco](2026-12-12-g.md) | Interrupt a 50 Hz, input del gioco e dispatcher degli eventi nel frontend SDL; girare e avanzare funzionano |
+| [File e salvataggi](2026-12-12-h.md) | Livello dos e volume GAMEDISK1: su SDL, provato con un autotest; nessun percorso reale del gioco ancora raggiunto |

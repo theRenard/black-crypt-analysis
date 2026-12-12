@@ -11,5 +11,9 @@
 
 typedef struct { uint32_t d[8], a[8]; int x, n, z, v, c; uint32_t srhi; uint32_t osp; int split; } M68;
 
-#define STUB(n) void lib_m##n(M68 *m) { \
+/* Il motore chiama amiga_call(m, n) (definita dal frontend). Senza frontend, questa versione
+ * debole si ferma e dice quale chiamata manca. */
+void amiga_call(M68 *m, int n);
+__attribute__((weak)) void amiga_call(M68 *m, int n) {
     fprintf(stderr, "chiamata di libreria non implementata: -%d, a6=%06x\n", n, (unsigned)m->a[6]); exit(5); }
+#define STUB(n) void lib_m##n(M68 *m) { amiga_call(m, n); }

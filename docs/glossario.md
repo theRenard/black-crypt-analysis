@@ -447,3 +447,9 @@ Chip di ingresso/uscita dell'Amiga (due, A e B). Il gioco legge da CIA-A il tast
 
 ### Evento (di input)
 Voce di 8 byte nella coda a 128 posti del gioco: tipo (2 = click sinistro su un riquadro, 4 = destro, 1024 e 2048 = eventi a tempo, ...), codice del comando e posizione del mouse. Li accoda `$077024`, li ritira `$076e06`.
+
+### Volume (GAMEDISK1:)
+Su AmigaOS un nome come `GAMEDISK1:bcdfa` indica il disco (volume) e il file. Il port scarta il volume e cerca il file nella cartella dei dati, ignorando le maiuscole; i file scritti vanno nella cartella dei salvataggi.
+
+### AllocMem
+Chiamata di exec che riserva memoria. Nel port la memoria viene da una zona libera della chip RAM del checkpoint e non viene mai restituita.
