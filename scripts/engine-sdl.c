@@ -36,6 +36,7 @@ static int stepping;
 static uint32_t vbl_frames, step_until;
 #define STEP_FRAMES 30u   /* un passo dura almeno 30 quadri (0,6 s): i comandi aspettano i timer del gioco */
 static void vbl_tick(uint32_t pc);
+static void trace_pc(uint32_t pc);
 #define COV_TICK(pc) vbl_tick(pc)
 #define HW_HOOK
 #define CIA_HOOK
@@ -63,7 +64,103 @@ int hw_read_hook(uint32_t off, uint32_t *v) {
     }
     return 0;
 }
-void hw_write_hook(uint32_t off, uint32_t v) { (void)off; (void)v; }
+/* Paula: quattro canali audio a DMA. Il gioco scrive indirizzo (LC), lunghezza in parole (LEN),
+ * periodo (PER) e volume (VOL) di ogni canale e accende il DMA in DMACON. All'accensione Paula
+ * copia LC e LEN nei suoi contatori; quando il campione finisce li ricarica dai registri, che nel
+ * frattempo il gioco può avere cambiato (così un suono suona una volta e poi il canale
+ * ripete un buffer silenzioso). Canali 0 e 3 a sinistra, 1 e 2 a destra, come sull'Amiga. */
+#define PAULA_CLOCK 3546895.0   /* PAL */
+#define AUDIO_RATE 44100
+typedef struct { uint32_t lc, ptr, left; uint16_t len, per, vol; double phase; int active; } Channel;
+static Channel channel[4];
+static uint16_t dmacon_shadow;
+static SDL_AudioDeviceID audio_device;
+
+static void audio_lock(void) { if (audio_device) SDL_LockAudioDevice(audio_device); }
+static void audio_unlock(void) { if (audio_device) SDL_UnlockAudioDevice(audio_device); }
+
+static void channel_start(Channel *c) {
+    c->ptr = c->lc;
+    c->left = (c->len ? c->len : 65536u) * 2u;
+    c->phase = 0;
+    c->active = 1;
+    if (getenv("BC_TRACE")) fprintf(stderr, "[paula] canale avviato: indirizzo %06x, %u parole, periodo %u, volume %u\n", (unsigned)c->lc, (unsigned)c->len, (unsigned)c->per, (unsigned)c->vol);
+}
+
+void hw_write_hook(uint32_t off, uint32_t v) {
+    if (off >= 0x0a0 && off < 0x0e0) {
+        audio_lock();
+        Channel *c = &channel[(off - 0x0a0) >> 4];
+        switch ((off - 0x0a0) & 15) {
+        case 0: c->lc = (c->lc & 0xffffu) | ((v & 0x1fu) << 16); break;
+        case 2: c->lc = (c->lc & 0xffff0000u) | (v & 0xfffeu); break;
+        case 4: c->len = (uint16_t)v; break;
+        case 6: c->per = (uint16_t)v; break;
+        case 8: c->vol = (uint16_t)((v & 0x7f) > 64 ? 64 : (v & 0x7f)); break;
+        }
+        audio_unlock();
+    } else if (off == 0x096) {
+        audio_lock();
+        if (v & 0x8000) dmacon_shadow |= v & 0x7fff; else dmacon_shadow &= ~v;
+        for (int n = 0; n < 4; n++) {
+            int on = (dmacon_shadow & 0x200) && (dmacon_shadow & (1u << n));
+            if (on && !channel[n].active) channel_start(&channel[n]);
+            if (!on) channel[n].active = 0;
+        }
+        audio_unlock();
+    }
+}
+
+/* Mescola "frames" campioni stereo a 16 bit. */
+static void mix_audio(int16_t *out, int frames) {
+    for (int i = 0; i < frames; i++) {
+        int left = 0, right = 0;
+        for (int n = 0; n < 4; n++) {
+            Channel *c = &channel[n];
+            if (!c->active || c->per == 0) continue;
+            int sample = (int8_t)MEM[c->ptr & (MEMSZ - 1)] * c->vol;   /* da -8192 a 8128 */
+            if (n == 0 || n == 3) left += sample; else right += sample;
+            c->phase += PAULA_CLOCK / (c->per < 124 ? 124 : c->per) / AUDIO_RATE;
+            while (c->phase >= 1.0) {
+                c->phase -= 1.0;
+                c->ptr++;
+                if (--c->left == 0) { c->ptr = c->lc; c->left = (c->len ? c->len : 65536u) * 2u; }
+            }
+        }
+        out[2 * i] = (int16_t)(left * 2);
+        out[2 * i + 1] = (int16_t)(right * 2);
+    }
+}
+static void audio_callback(void *userdata, Uint8 *stream, int bytes) {
+    (void)userdata;
+    mix_audio((int16_t *)stream, bytes / 4);
+}
+
+/* Registrazione su file WAV per le prove senza finestra (--wav FILE). */
+static const char *wav_path;
+static int16_t *wav_samples;
+static size_t wav_frames, wav_capacity;
+static void wav_capture(unsigned game_frames) {
+    size_t n = (size_t)game_frames * (AUDIO_RATE / 50);
+    if (wav_frames + n > wav_capacity) {
+        wav_capacity = (wav_frames + n) * 2;
+        wav_samples = realloc(wav_samples, wav_capacity * 4);
+    }
+    mix_audio(wav_samples + 2 * wav_frames, (int)n);
+    wav_frames += n;
+}
+static void wav_write(void) {
+    FILE *f = fopen(wav_path, "wb");
+    if (!f) return;
+    uint32_t data = (uint32_t)(wav_frames * 4), rate = AUDIO_RATE, byte_rate = AUDIO_RATE * 4, riff = 36 + data;
+    uint16_t pcm = 1, ch = 2, align = 4, bits = 16;
+    uint32_t fmt = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmt, 4, 1, f);
+    fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&rate, 4, 1, f); fwrite(&byte_rate, 4, 1, f);
+    fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
+    fwrite(wav_samples, 4, wav_frames, f);
+    fclose(f);
+}
 
 uint8_t cia_read_hook(uint32_t a) {
     unsigned reg = (a >> 8) & 15;
@@ -266,8 +363,13 @@ static void run_vbl(void) {
     f_075a28(&h);
 }
 static int in_irq;
+static void trace_pc(uint32_t pc) {
+    static int n[4]; int k = pc == 0x75ff0u ? 0 : pc == 0x7ddeeu ? 1 : pc == 0x76028u ? 2 : 3;
+    if (getenv("BC_TRACE") && n[k]++ < 3) fprintf(stderr, "[task] pc=%06x stati canale: %02x %02x %02x %02x\n", (unsigned)pc, rd8(0x76080), rd8(0x76081), rd8(0x76082), rd8(0x76083));
+}
 static void vbl_tick(uint32_t pc) {
     last_pc = pc;
+    if (pc == 0x75ff0u || pc == 0x7ddeeu || pc == 0x76028u || pc == 0x76062u) trace_pc(pc);
     /* $076e50: il gioco aspetta un evento e la coda è vuota: il passo è finito. */
     if (stepping && pc == 0x76e50u && vbl_frames >= step_until && rd16(0x9ebb70u + 326) == 0) longjmp(step_jb, 1);
     if (++tick_count % VBL_TICKS == 0 && !in_irq && (hw_read(0x01c) & 0x4020) == 0x4020) {
@@ -348,9 +450,11 @@ static void game_step(unsigned frames) {
     m.a[4] = A4;
     m.a[7] = 0x9f4f00u;
     push32(&m, 0x7fff0u);
+    unsigned frames_before = vbl_frames;
     step_until = vbl_frames + frames;
     if (setjmp(step_jb) == 0) { stepping = 1; f_0647d8(&m); }
     stepping = 0;
+    if (wav_path) wav_capture(vbl_frames - frames_before);
 }
 
 /* Click sinistro in coordinate dello schermo: cerca il riquadro (tabella a 344,a5) e posta l'evento. */
@@ -490,6 +594,19 @@ static int explore(void) {
     return found;
 }
 
+/* Prova del suono: chiama la richiesta di suono del gioco ($07ddee: id, volume, canale). */
+static void play_sound(int id, int volume, int chan) {
+    M68 m;
+    memset(&m, 0, sizeof m);
+    m.a[4] = A4; m.a[5] = A5;
+    m.a[7] = 0x9f4f00u;
+    m.a[7] -= 2; wr16(m.a[7], chan);
+    m.a[7] -= 2; wr16(m.a[7], volume);
+    m.a[7] -= 2; wr16(m.a[7], id);
+    push32(&m, 0x7fff0u);
+    f_07ddee(&m);
+}
+
 static void turn(int delta) {
     uint32_t direction = (rd16(A4 + 5956) + delta) & 3;
     wr16(A4 + 5956, direction);
@@ -505,7 +622,7 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0;
+    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0, sound[4] = {0};
     SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
@@ -519,6 +636,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) snprintf(data_dir, sizeof data_dir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) snprintf(save_dir, sizeof save_dir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--selftest")) selftest_run = 1;
+        else if (!strcmp(argv[i], "--sound") && i + 1 < argc) { sscanf(argv[++i], "%d,%d,%d", &sound[0], &sound[1], &sound[2]); sound[3] = 1; }
+        else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav_path = argv[++i];
         else if (!strcmp(argv[i], "--explore")) explore_run = 1;
         else if (!strcmp(argv[i], "--probe")) explore_run = 2;
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
@@ -544,11 +663,20 @@ int main(int argc, char **argv) {
     read_palette(palette);
     SDL_Rect picture = { 0, 0, SCREEN_W, SCREEN_H * 6 / 5 };
 
+    if (!shot && !wav_path) {
+        SDL_InitSubSystem(SDL_INIT_AUDIO);
+        SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 2, .samples = 1024, .callback = audio_callback }, have;
+        audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+        if (audio_device) SDL_PauseAudioDevice(audio_device, 0);
+        else fprintf(stderr, "audio non disponibile: %s\n", SDL_GetError());
+    }
+    hw_write(0x096, 0x83c0);   /* DMACON: DMAEN, bitplane, copper, blitter; i canali audio li accende il gioco */
     hw_write(0x09a, 0xc020);   /* INTENA: master + VERTB, come nel gioco acceso (il checkpoint non porta i registri) */
     if (explore_run == 2) return probe() ? 0 : 1;
     if (explore_run) return explore() ? 0 : 1;
     uint32_t clock_start = SDL_GetTicks() - 20 * vbl_frames;
     int running = 1, dirty = 1;
+    if (sound[3]) { play_sound(sound[0], sound[1], sound[2]); game_step(100); }
     for (int i = 0; i < nclicks; i++) {
         if (!click(clicks[i][0], clicks[i][1])) { fprintf(stderr, "nessun riquadro a %d,%d\n", clicks[i][0], clicks[i][1]); continue; }
         game_step(STEP_FRAMES);
@@ -616,6 +744,7 @@ int main(int argc, char **argv) {
             }
         }
     }
+    if (wav_path) { wav_write(); fprintf(stderr, "audio scritto in %s (%zu campioni)\n", wav_path, wav_frames); }
     fprintf(stderr, "quadri emulati: %u, gruppo x=%u y=%u direzione=%u\n", (unsigned)vbl_frames, rd16(A4 + 5952), rd16(A4 + 5954), rd16(A4 + 5956));
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
