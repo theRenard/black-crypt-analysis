@@ -27,6 +27,8 @@
  * "è passato un vblank" ($1300,a5) e incrementa il contatore di quadri (1302,a5), che è
  * ciò che il gioco aspetta nei cicli di attesa. I task completi del VBL ($075a28) non girano
  * ancora. Un controllo a tempo massimo ferma i blocchi veri e dice dove sono. */
+#define A4 0x9e9c06u          /* base dei dati del C (lea $9e9c06,a4 a $07f298) */
+#define A5 0x9ebb70u          /* variabili dell'assembly (letto da $077a9e) */
 #define VBL_TICKS 14000u
 #define WATCHDOG_TICKS 400000000u
 static uint32_t tick_count, last_pc;
@@ -268,6 +270,37 @@ static FILE *file_at(uint32_t handle) {
 }
 
 static int notable_call;   /* messo a 1 da un Open o da una chiamata non gestita: serve a --explore */
+/* Liste di exec nella memoria guest: nodo = successivo (0), precedente (4); intestazione = testa,
+ * coda (sempre 0), ultimo. */
+static void list_add_tail(uint32_t list, uint32_t node) {
+    uint32_t last = rd32(list + 8);
+    wr32(node, list + 4);
+    wr32(node + 4, last);
+    wr32(last, node);
+    wr32(list + 8, node);
+}
+static void list_remove(uint32_t node) {
+    uint32_t next = rd32(node), prev = rd32(node + 4);
+    wr32(prev, next);
+    wr32(next + 4, prev);
+}
+
+/* Il processo padre (eseguibile principale, porta BCMain) fa per il motore le cose di schermo: stampare i
+ * testi del pannello e altro. Qui c'è un sostituto minimo: registra il comando, risponde 6 (fatto) e
+ * rimette il messaggio sulla porta di risposta. Non disegna niente. */
+static void server_message(uint32_t msg) {
+    uint32_t code = rd16(msg + 20);
+    if (getenv("BC_TRACE")) {
+        char text[96] = "";
+        uint32_t str = rd32(msg + 24);
+        if (str >= 0x1000 && str < MEMSZ && code == 10) guest_string(str, text, sizeof text);
+        fprintf(stderr, "[padre] comando %u, parola %u, puntatore %06x \"%s\"\n", (unsigned)code, rd16(msg + 22), (unsigned)str, text);
+    }
+    wr16(msg + 20, 6);
+    uint32_t reply = rd32(msg + 14);
+    if (reply) list_add_tail(reply + 20, msg);
+}
+
 void amiga_call(M68 *m, int n) {
     uint32_t a6 = m->a[6];
     if ((a6 == DOS_BASE && n == 30) || a6 != DOS_BASE) notable_call = 1;
@@ -347,6 +380,29 @@ void amiga_call(M68 *m, int n) {
             return;
         }
         case 414: return;                           /* CloseLibrary */
+        case 366: {                                 /* PutMsg(port=a0, msg=a1) */
+            if (m->a[0] == rd32(A4 + 7764)) { server_message(m->a[1]); return; }   /* verso il padre */
+            list_add_tail(m->a[0] + 20, m->a[1]);
+            return;
+        }
+        case 372: {                                 /* GetMsg(port=a0): primo messaggio o 0 */
+            uint32_t first = rd32(m->a[0] + 20);
+            if (rd32(first) == 0) { m->d[0] = 0; return; }   /* lista vuota */
+            list_remove(first);
+            m->d[0] = first;
+            return;
+        }
+        case 378: {                                 /* ReplyMsg(msg=a1) */
+            uint32_t reply = rd32(m->a[1] + 14);
+            if (reply) list_add_tail(reply + 20, m->a[1]);
+            return;
+        }
+        case 384: {                                 /* WaitPort(port=a0): senza padre vero non si può aspettare */
+            uint32_t first = rd32(m->a[0] + 20);
+            if (rd32(first) == 0) { fprintf(stderr, "WaitPort su una porta vuota (%06x): nessuno risponderebbe\n", (unsigned)m->a[0]); exit(7); }
+            m->d[0] = first;
+            return;
+        }
         }
     }
     fprintf(stderr, "[libreria] %s -%d non gestita (d0=%x d1=%x d2=%x d3=%x a0=%x a1=%x)\n", lib_name(a6), n,
@@ -382,8 +438,6 @@ static void vbl_tick(uint32_t pc) {
     if (tick_count == WATCHDOG_TICKS) { fprintf(stderr, "bloccato vicino a pc=%06x\n", (unsigned)pc); exit(6); }
 }
 
-#define A4 0x9e9c06u          /* base dei dati del C (lea $9e9c06,a4 a $07f298) */
-#define A5 0x9ebb70u          /* variabili dell'assembly (letto da $077a9e) */
 #define COPPER 0x56ee4u       /* copper list attiva nel checkpoint (vedi check-ehb.py) */
 #define SCREEN_W 320
 #define SCREEN_H 200
@@ -605,6 +659,23 @@ static int enter_cell(int x, int y) {
     return found;
 }
 
+/* Entra nella cella (x, y) dal lato sud e lascia il gioco in quello stato, per uno screenshot. */
+static uint32_t map_hash(void) {
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < 64 * 64 * 4; i++) h = (h ^ rd8(0x9e643cu + i)) * 16777619u;
+    return h;
+}
+
+static void go_cell(int x, int y) {
+    uint32_t before = map_hash();
+    wr16(A4 + 5954, x); wr16(A4 + 5952, y - 1); wr16(A4 + 5956, 0);
+    post_event(2, 2, 0, 0);
+    game_step(120);
+    show_visible = 1;
+    fprintf(stderr, "ora x=%u y=%u direzione=%u, mappa %s\n", rd16(A4 + 5954), rd16(A4 + 5952), rd16(A4 + 5956),
+            map_hash() == before ? "invariata" : "cambiata");
+}
+
 static int explore(void) {
     visited[rd16(A4 + 5954) & 63][rd16(A4 + 5952) & 63][rd16(A4 + 5956) & 3] = 1;
     int found = explore_from(0);
@@ -646,7 +717,7 @@ static int load(const char *path, uint8_t *dest, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0, sound[4] = {0}, enter_xy[2] = {0};
+    int clicks[16][2], nclicks = 0, selftest_run = 0, explore_run = 0, go_run = 0, sound[4] = {0}, enter_xy[2] = {0};
     SDL_Keycode presses[16]; int npresses = 0, next_press = 0;
     const char *shot = NULL;
     int turns = 0;
@@ -665,6 +736,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--explore")) explore_run = 1;
         else if (!strcmp(argv[i], "--probe")) explore_run = 2;
         else if (!strcmp(argv[i], "--enter") && i + 1 < argc) { sscanf(argv[++i], "%d,%d", &enter_xy[0], &enter_xy[1]); explore_run = 3; }
+        else if (!strcmp(argv[i], "--go") && i + 1 < argc) { sscanf(argv[++i], "%d,%d", &enter_xy[0], &enter_xy[1]); go_run = 1; }
         else if (!strcmp(argv[i], "--turn") && i + 1 < argc) turns = atoi(argv[++i]);
     }
     if (!load(argv[1], MEM, MEMSZ) || !load(argv[2], SLOW, SLOWSZ)) return 2;
@@ -700,6 +772,7 @@ int main(int argc, char **argv) {
     if (explore_run == 3) return enter_cell(enter_xy[0], enter_xy[1]) ? 0 : 1;
     if (explore_run == 2) return probe() ? 0 : 1;
     if (explore_run) return explore() ? 0 : 1;
+    if (go_run) go_cell(enter_xy[0], enter_xy[1]);
     uint32_t clock_start = SDL_GetTicks() - 20 * vbl_frames;
     int running = 1, dirty = 1;
     if (sound[3]) { play_sound(sound[0], sound[1], sound[2]); game_step(100); }

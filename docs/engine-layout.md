@@ -200,6 +200,8 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - Gli stub `lib_mN` chiamano `amiga_call(m, N)` (frontend); `a6` dice la libreria: exec `$9d5276`, dos `$9d9cc0`, intuition `$9d8d24`, graphics `$9d6e1e` (valori di questo checkpoint).
 - Gestite: dos Open/Close/Read/Write/Seek/Lock/UnLock/DupLock/CurrentDir/IoErr/Delay; exec AllocMem/FreeMem/OpenLibrary/OldOpenLibrary/CloseLibrary. Le altre stampano "non gestita" e restituiscono 0.
 - File: letture dai salvataggi poi dai dati (`--data`, `--saves`), scritture nei salvataggi. `--selftest` prova il livello.
+- Messaggi di exec: `PutMsg` -366, `GetMsg` -372, `ReplyMsg` -378, `WaitPort` -384, con le liste delle porte nella memoria del gioco. I messaggi verso la porta del padre (`rd32(A4+7764)`) li serve `server_message`: registra il comando (`BC_TRACE=1`), scrive 6 a `msg+20` e rimanda il messaggio alla porta di risposta (`msg+14`). Comandi visti: 0, 1, 3, 8, 9, 10; il 10 ha parola e stringa (testo del pannello, solo registrato).
+- Il cambio di livello apre `TempDungeons` (serve nei salvataggi, `--saves`) e il file dati del livello (`bcdfc`).
 - Le routine che usano i file: lettura di livelli `f_06f952`, `f_074cc8`, `f_074e16`, `f_078f7e`; scritture `f_07010e` e simili; cambio livello `f_071678`.
 
 ## Mappa del dungeon
@@ -209,7 +211,8 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - Posizione e direzione del gruppo: `A4+5952` è la riga (y), `A4+5954` la colonna (x), `A4+5956` la direzione. Direzioni: 0 sud (y+1), 1 est (x+1), 2 nord (y-1), 3 ovest (x-1). Prima di una correzione gli strumenti li avevano scambiati.
 - Oggetti di una cella: lista concatenata (parola a +18, 12 bit bassi). Tipo a +5: 17 muro/porta, 18 trasportatore (teletrasporto o scala), 20 variante. Per il tipo 18: parola +10 = 0 se attivo, +12 e +14 coordinate di arrivo, +16 sottotipo (2 e 3 fanno cambiare livello se il byte +7 non è zero, 4 solo sposta), byte +7 livello di destinazione.
 - La scala del livello nel checkpoint: cella x=49, y=23 (oggetto 225, destinazione livello 2). Altri trasportatori senza livello: (5,18), (37,28).
-- `engine-sdl --explore`, `--probe` e `--enter X,Y` provano senza finestra.
+- `engine-sdl --explore`, `--probe` e `--enter X,Y` provano senza finestra; `--go X,Y` entra nella cella e lascia lo stato per `--screenshot`.
+- Cambio di livello verificato dalla scala (49,23): arrivo in x=27, y=20, tabella delle celle cambiata.
 
 ## Punti aperti
 

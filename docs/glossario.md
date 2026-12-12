@@ -456,3 +456,9 @@ Chiamata di exec che riserva memoria. Nel port la memoria viene da una zona libe
 
 ### Paula
 Il chip audio dell'Amiga: quattro canali a campioni a 8 bit letti dalla memoria con il DMA. Per ogni canale si scrivono indirizzo, lunghezza in parole, periodo (più è piccolo, più è acuto) e volume 0-64. A fine campione Paula ricarica indirizzo e lunghezza dai registri.
+
+### Processo padre
+Il programma principale `BlackCrypt` (porta `BCMain`), che nell'Amiga lancia il motore come processo figlio e lo serve con messaggi: carica i dati, scrive il testo del pannello. Nel port lo sostituisce una funzione nativa che risponde ai messaggi.
+
+### Messaggio (exec)
+Una struttura che un processo manda a una porta con `PutMsg` e un altro riceve con `WaitPort` e `GetMsg`. Chi lo riceve lo restituisce con `ReplyMsg` alla porta di risposta indicata nel messaggio.

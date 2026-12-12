@@ -21,3 +21,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [Perché 430.000 righe](2026-12-12-j.md) | Da dove viene la duplicazione del C tradotto e come si è ridotta del 27% |
 | [L'audio](2026-12-12-k.md) | I 4 canali di Paula con un mixer SDL; suoni verificati nei registri e nella durata, non ascoltati |
 | [La scala e il processo padre](2026-12-12-l.md) | Trovata la scala (49,23); il cambio di livello richiede il processo padre via messaggi Exec; assi corretti |
+| [Il cambio di livello](2026-12-12-m.md) | Un padre nativo minimo risponde ai messaggi del motore; la scala carica il livello 2 e la mappa cambia |
