@@ -420,6 +420,17 @@ Quando un programma viene caricato a un indirizzo diverso da quello
 previsto, gli indirizzi assoluti scritti nel codice vanno corretti sommando
 lo spostamento. Nel confronto con PUAE il motore è spostato di `$36100`.
 
+### Frontiera (della traduzione)
+
+Un punto in cui il traduttore non sa dove va il codice, per esempio un
+salto tramite registro. Va risolto a mano o con una regola prima di poter
+continuare.
+
+### Stub
+
+Una funzione segnaposto al posto di una chiamata al sistema operativo. Per
+ora ferma il programma dicendo cosa manca; poi viene scritta davvero.
+
 ### SDL
 
 Libreria libera e multipiattaforma per finestra, grafica, audio, tastiera,

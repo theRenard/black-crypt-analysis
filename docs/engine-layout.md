@@ -86,6 +86,33 @@ python3 scripts/compare-engine.py $d
 Conseguenza: per il port va usata l'immagine **come è in PUAE** (con le
 patch), non quella sintetica, oppure applicare le patch.
 
+## Traduzione in C
+
+`sh scripts/translate-engine.sh` traduce il motore **come sta in PUAE**
+(`$057100`–`$07fc14`, con le patch) in `inputs/engine/engine.c` con
+`arek recomp`. Lo script lavora a passaggi: ogni rifiuto di `arek recomp`
+elenca le frontiere, `scripts/engine-flow.py` le risolve e si ripete.
+
+| Frontiera | Come si risolve |
+| --- | --- |
+| Switch del compilatore (`cmpi` + tabella di word + `jmp d(pc,d0)`) | 16 tabelle lette dalla RAM, passate a `--indirect` |
+| `jsr (a0)`, `jmp (a0)`, `jsr (0,a0,d0)` | 5 siti risolti a runtime (`--dynamic`) |
+| `jsr (-N,a6)` | 24 chiamate di libreria, ognuna uno stub `lib_mN` |
+
+Punti di ingresso: ogni prologo `LINK` più i 783 puntatori a codice
+trovati da `arek roots` (893 in tutto).
+
+Risultato: 161.558 righe di C, 3 passaggi. Compila (circa 26 secondi) e si
+collega con `scripts/engine-stubs.c`, i cui stub per ora si fermano con un
+messaggio. Il runtime del kit contiene già il blitter e i registri custom:
+non serve riscriverli. `scripts/engine-smoke.c` carica la RAM del
+checkpoint e controlla il codice in memoria; **non esegue ancora nulla del
+motore**, quindi la traduzione non è verificata.
+
+Gli stub condividono il numero di spostamento tra librerie (per esempio
+`-30` è `Supervisor` in exec e `Open` in dos): il runtime vero dovrà
+guardare `a6`.
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
