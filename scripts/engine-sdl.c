@@ -9,7 +9,7 @@
  *   engine-sdl RAM.bin SLOW.bin [--screenshot FILE.bmp] [--turn N]
  *
  * Mouse: click sui riquadri del pannello come nel gioco. Tasti: su/giù avanti e indietro,
- * sinistra/destra girano, A e D passi laterali, R ridisegna, Esc o Q escono. Con --screenshot si disegna un frame, si salva e si esce.
+ * sinistra/destra girano, A e D passi laterali, R ridisegna, Esc esce. Con --screenshot si disegna un frame, si salva e si esce.
  *
  * Ciclo di gioco: il frontend posta gli eventi di input nella coda del gioco ($077024) e fa girare
  * il dispatcher ($0647d8) finché aspetta un nuovo evento; l'handler del VBL ($075a28) gira a
@@ -819,7 +819,7 @@ int main(int argc, char **argv) {
             dirty = 1;
         }
         if (SDL_WaitEventTimeout(&event, 5)) {
-            if (event.type == SDL_QUIT) running = 0;
+            if (event.type == SDL_QUIT) { fprintf(stderr, "uscita: SDL_QUIT\n"); running = 0; }
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                 int win_w, win_h;
                 SDL_GetWindowSize(window, &win_w, &win_h);
@@ -830,7 +830,7 @@ int main(int argc, char **argv) {
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 int code = 0;
                 switch (event.key.keysym.sym) {
-                case SDLK_ESCAPE: case SDLK_q: running = 0; break;
+                case SDLK_ESCAPE: fprintf(stderr, "uscita: tasto %s\n", SDL_GetKeyName(event.key.keysym.sym)); running = 0; break;
                 case SDLK_UP:    code = 2; break;   /* avanti */
                 case SDLK_DOWN:  code = 1; break;   /* indietro */
                 case SDLK_LEFT:  code = 5; break;   /* gira a sinistra */
