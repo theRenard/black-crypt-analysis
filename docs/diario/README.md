@@ -19,3 +19,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | [File e salvataggi](2026-12-12-h.md) | Livello dos e volume GAMEDISK1: su SDL, provato con un autotest; nessun percorso reale del gioco ancora raggiunto |
 | [Alla ricerca di una scala](2026-12-12-i.md) | Esplorazione automatica e sonda sulla mappa: nessun percorso raggiunge i file, scala non trovata |
 | [Perché 430.000 righe](2026-12-12-j.md) | Da dove viene la duplicazione del C tradotto e come si è ridotta del 27% |
+| [L'audio](2026-12-12-k.md) | I 4 canali di Paula con un mixer SDL; suoni verificati nei registri e nella durata, non ascoltati |

@@ -453,3 +453,6 @@ Su AmigaOS un nome come `GAMEDISK1:bcdfa` indica il disco (volume) e il file. Il
 
 ### AllocMem
 Chiamata di exec che riserva memoria. Nel port la memoria viene da una zona libera della chip RAM del checkpoint e non viene mai restituita.
+
+### Paula
+Il chip audio dell'Amiga: quattro canali a campioni a 8 bit letti dalla memoria con il DMA. Per ogni canale si scrivono indirizzo, lunghezza in parole, periodo (più è piccolo, più è acuto) e volume 0-64. A fine campione Paula ricarica indirizzo e lunghezza dai registri.

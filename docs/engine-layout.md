@@ -185,6 +185,11 @@ routine di disegno, `R` ridisegna, `Esc` esce. Con `--screenshot F.bmp
 - Nella finestra il gioco avanza in tempo reale (un quadro ogni 20 ms, mai più veloce del tempo reale); con `--press right,up,up` si provano i tasti a intervalli di 1 s anche senza schermo (`SDL_VIDEODRIVER=dummy`).
 - Lo schermo da mostrare dopo un passo è il buffer visibile (`1128,a5`), non quello di disegno.
 
+## Audio
+
+- Task del VBL `$075ff0`: stati dei 4 canali a `$076080` (2 richiesta, 1 avvia, 0 silenzio); tabelle a `$076084` e `$076094`; banco campioni a `(40,a5)`. Richieste di suono: `$07dd64` e `$07ddee`.
+- Il frontend segue i registri AUD di Paula e mescola a 44.100 Hz stereo (canali 0 e 3 a sinistra, 1 e 2 a destra). `--wav FILE` registra, `--sound ID,VOL,CANALE` prova un suono.
+
 ## Dimensioni della traduzione
 
 - `translate-engine.sh` traduce due volte: la prima con tutti gli ingressi, poi `prune-roots.py` toglie quelli che sono etichette di case dentro un'altra funzione (e senza chiamanti né puntatori) e traduce di nuovo. 427.549 righe diventano 310.726.
