@@ -35,8 +35,10 @@ open(f"{out}/roots.txt", "w").write("".join(f"{a:x}\n" for a in sorted(r for r i
 PY
 
 recomp() {
-    "$arek" recomp "$out/ram.bin" --base 0 --memsz 0x200000 --lo $lo --hi $hi \
-        --auto $lo --auto-file "$out/roots.txt" --auto-soft --oob stop --timing "$@"
+    "$arek" recomp "$out/ram.bin" --base 0 --memsz 0x200000 --slow 980000:80000 --lo $lo --hi $hi \
+        --auto $lo --auto-file "$out/roots.txt" --auto-soft --oob stop --timing \
+        --inline 7ba4a:words=4 7d582:words=4 \
+        --jtab 7c7ce:7c86c:12:4:bra "$@"
 }
 
 # Si traduce a passaggi: ogni rifiuto di `arek recomp` elenca le frontiere (switch,
@@ -69,5 +71,14 @@ wc -l "$out/engine.c"
 
 # Compilazione e prova di collegamento (carica la RAM del checkpoint nel motore tradotto).
 ${CC:-cc} -std=c11 -O1 -c "$out/engine.c" -o "$out/engine.o"
-${CC:-cc} -std=c11 -O1 "$out/engine.o" scripts/engine-stubs.c scripts/engine-smoke.c -o "$out/engine-smoke"
+{
+    echo '#include "../../scripts/engine-stubs.h"'
+    for name in $(echo "$stubs" | grep -o 'lib_m[0-9]*'); do echo "STUB(${name#lib_m})"; done
+} > "$out/stubs.c"
+${CC:-cc} -std=c11 -O1 "$out/engine.o" "$out/stubs.c" scripts/engine-smoke.c -o "$out/engine-smoke"
 "$out/engine-smoke" "$out/ram.bin"
+
+# Primo frame del dungeon: disegna la vista con il motore tradotto e la confronta con PUAE.
+${CC:-cc} -std=c11 -O1 -I"$out" scripts/engine-frame.c "$out/stubs.c" -o "$out/engine-frame"
+(cd "$out" && ./engine-frame ram.bin "../checkpoints/dungeon-mem/memory-980000-80000.bin" 1) || true
+python3 scripts/frame-image.py "$out" "$session" "$out/frame-compare.png"

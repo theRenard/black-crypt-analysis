@@ -113,6 +113,37 @@ Gli stub condividono il numero di spostamento tra librerie (per esempio
 `-30` è `Supervisor` in exec e `Open` in dos): il runtime vero dovrà
 guardare `a6`.
 
+## Primo frame del dungeon
+
+`scripts/engine-frame.c` (compilato da `translate-engine.sh`) carica nel
+motore tradotto la RAM del checkpoint (chip e slow RAM), azzera la vista
+nel buffer di disegno e chiama `f_059e46`, la routine C che disegna la
+vista (`link a5,#-42`, un argomento word, chiama `$7a1a0` per pulire e poi
+le routine di disegno). Va chiamata con `a4 = $9e9c06` (la base dei dati
+del C, scritta da `lea $9e9c06,a4` a `$07f298`) e con uno stack valido.
+
+Il doppio buffer sta nelle variabili dell'assembly (`a5 = $9ebb70`, letto
+da `$077a9e`): `(1124,a5)` punta alla tabella dei plane su cui si disegna
+(`$105b0`…), `(1128,a5)` a quella visibile (`$1c130`…).
+
+Risultato con argomento `1`, confrontando con il frame di PUAE
+(`python3 scripts/frame-image.py inputs/engine inputs/checkpoints/dungeon-mem OUT.png`):
+
+- la routine ritorna con lo stack bilanciato, in circa 1,17 milioni di
+  cicli;
+- nella vista (x 16–207, y 0–139) 25.717 pixel su 26.880 sono identici:
+  muri, soffitto, pavimento e l'ornamento centrale;
+- gli 1.163 pixel diversi stanno tutti in un riquadro (x 77–127, y 58–84):
+  è l'oggetto sul pavimento, che questa routine non disegna;
+- nelle prime due colonne di byte (x 0–15, righe 0–139) il buffer contiene
+  rumore: da capire se è un residuo che la routine non sovrascrive o un
+  errore del blitter funzionale con le maschere di bordo;
+- pannelli e barra dei personaggi (fuori dalla vista) non cambiano.
+
+Con argomento `0` la routine non termina (resta in un'attesa, da
+capire: probabilmente un test di vertical blank o di un flag scritto da un
+interrupt che qui non gira).
+
 ## Punti aperti
 
 - Le ~100 funzioni C non raggiunte staticamente: trovare le tabelle di
