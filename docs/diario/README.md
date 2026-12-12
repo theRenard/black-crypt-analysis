@@ -10,3 +10,4 @@ Il nome dei file serve solo a tenere le voci in ordine.
 | Voce | Tema |
 | --- | --- |
 | [Ha senso? Sì, ma cambiando strada](2026-12-12.md) | Rimessa in discussione del progetto, analisi del motore, nuovo piano, mappa delle routine di disegno |
+| [Il motore in PUAE e lo schermo EHB](2026-12-12-b.md) | Confronto del motore con la memoria di PUAE, conferma dello schermo EHB |

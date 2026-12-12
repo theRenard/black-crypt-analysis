@@ -407,4 +407,23 @@ Il formato dei file eseguibili su macOS, l'equivalente degli
 La libreria di Apple per finestre, menu e disegno sullo schermo nelle
 applicazioni macOS.
 
+### Copper list
+
+Il programma del *copper*, il coprocessore grafico dell'Amiga: una
+lista di istruzioni «scrivi questo valore in quel registro» e «aspetta
+questa riga dello schermo». Il gioco la usa per impostare modalità,
+palette e puntatori ai bitplane, e per cambiare la palette a metà quadro.
+
+### Rilocazione
+
+Quando un programma viene caricato a un indirizzo diverso da quello
+previsto, gli indirizzi assoluti scritti nel codice vanno corretti sommando
+lo spostamento. Nel confronto con PUAE il motore è spostato di `$36100`.
+
+### SDL
+
+Libreria libera e multipiattaforma per finestra, grafica, audio, tastiera,
+mouse, gamepad e file. Lo stesso codice gira su macOS, Windows, Linux,
+Android e iOS: sostituisce [AppKit](#appkit) e le altre API di sistema.
+
 ![Il gioco originale e il port](./img/architettura-port.svg)

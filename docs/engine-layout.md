@@ -5,8 +5,8 @@
 Analisi statica dell'immagine del motore `bcdft` decompressa
 (`inputs/bootstrap/relocated.bin`, 166.676 byte, base `$21000`).
 Si riproduce con `python3 scripts/engine-survey.py`. L'immagine proviene
-dall'esecuzione sintetica del bootstrap e non è ancora stata confrontata
-con la memoria di PUAE.
+dall'esecuzione sintetica del bootstrap ed è stata confrontata con la
+memoria di PUAE (vedi [Confronto con PUAE](#confronto-con-puae)).
 
 ## Struttura
 
@@ -54,6 +54,37 @@ passare per la traduzione automatica.
 
 I 120 entry point C→assembly sono il confine da tracciare in PUAE:
 registri degli argomenti, buffer ed effetti sullo schermo.
+
+## Confronto con PUAE
+
+Si riproduce così, partendo dal checkpoint del dungeon
+([workflow](checkpoints.md)):
+
+```sh
+d=inputs/checkpoints/dungeon-mem
+mkdir -p $d && cp -R inputs/checkpoints/original/system inputs/checkpoints/original/save $d/
+python3 scripts/reference.py session 'Black Crypt.lha' --out $d \
+    --load-state inputs/checkpoints/dungeon.state --frames 1 \
+    --memory 0:0x200000 --memory 0x980000:0x80000
+python3 scripts/compare-engine.py $d
+```
+
+- Nel checkpoint il motore sta a `$057100`, non a `$021000`: tutti gli
+  indirizzi assoluti del probe sono spostati di `$36100`.
+- Il 97,08% dei byte coincide. Le differenze sono rilocazioni a 32 bit
+  (indirizzo + `$36100`), 81 byte nel C con lo schema `$08` → `$00` e
+  1.504 byte nell'assembly, in gruppi (il più grande: 1.400 byte a
+  `$4323c`).
+- Gli 81 byte nel C sono sempre la word di estensione di una `move.l
+  (d,a0,d0.w)`, dove il bit 11 (indice long) è spento in PUAE: sembra una
+  patch dello slave WHDLoad (l'indice usa solo la word bassa). Da
+  confermare leggendo lo slave.
+- I gruppi nell'assembly sembrano variabili scritte a runtime dentro
+  l'immagine, non codice modificato. Da confermare.
+- Testi: nessuna differenza.
+
+Conseguenza: per il port va usata l'immagine **come è in PUAE** (con le
+patch), non quella sintetica, oppure applicare le patch.
 
 ## Punti aperti
 

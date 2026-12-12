@@ -65,10 +65,29 @@ Riscrivere il disegno in C diventa facoltativo: serve solo se in futuro
 vorremo cambiare il modo in cui il gioco viene renderizzato (risoluzione
 più alta, filtri).
 
+## Verifica nel checkpoint del dungeon
+
+`python3 scripts/check-ehb.py DIR_SESSIONE` (stessa directory del
+[confronto del motore](engine-layout.md#confronto-con-puae)) legge la
+copper list dalla chip RAM e decodifica lo schermo.
+
+- La copper list attiva comincia a `$056ee4` e scrive `BPLCON0 = $6200`:
+  6 plane, lowres, senza HAM, cioè EHB. Finestra `DIWSTRT=$2881`,
+  `DIWSTOP=$f0c1`, `DDFSTRT=$38`, `DDFSTOP=$d0`: 320×200.
+- I plane stanno a `$1c130`, `$1e070`, `$1ffb0`, `$21ef0`, `$23e30`,
+  `$25d70`: distanti `$1f40` = 8.000 byte = 40 byte × 200 righe.
+- I 32 registri di colore sono tutti nella lista (RGB a 4 bit).
+- Decodificando i 6 plane con la palette si ottiene il 99,20% dei pixel
+  del frame di PUAE (63.491 su 64.000). Nota: PUAE dimezza i colori EHB sul
+  valore a 8 bit (`(c×17)>>1`), non su quello a 4 bit.
+- Restano 509 pixel diversi, sparsi tra le righe 70 e 195. Ipotesi, non
+  verificata: cambi di palette a metà quadro fatti dal copper (la lista ha
+  molti `WAIT`) e lo sprite del mouse.
+
 ## Punti aperti
 
-- Confermare con PUAE che lo schermo sia davvero EHB: confrontare la
-  palette e `BPLCON0` nel checkpoint del dungeon.
+- Il confronto con PUAE ha confermato lo schermo EHB (vedi sotto). Resta
+  da spiegare l'0,8% di pixel diversi (509 su 64.000).
 - Verificare che a runtime nessun blit usi la line mode (`BLTCON1` bit 0):
   in diverse routine `BLTCON1` viene calcolato a partire dai registri.
 - Mappare i chiamanti C di ogni famiglia per dare un nome alle funzioni
