@@ -1,21 +1,31 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// Su GitLab Pages le variabili CI_* sono impostate in automatico.
-const pagesUrl = process.env.CI_PAGES_URL ? new URL(process.env.CI_PAGES_URL) : null;
+// URL e base ricavati dall'ambiente di CI (GitHub Actions o GitLab Pages).
+let site, base = '/', repoUrl, icon = 'github';
+if (process.env.GITHUB_REPOSITORY) {
+  const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
+  site = `https://${owner}.github.io`;
+  base = repo.toLowerCase() === `${owner}.github.io`.toLowerCase() ? '/' : `/${repo}`;
+  repoUrl = `https://github.com/${process.env.GITHUB_REPOSITORY}`;
+} else if (process.env.CI_PAGES_URL) {
+  const u = new URL(process.env.CI_PAGES_URL);
+  site = u.origin;
+  base = u.pathname;
+  repoUrl = process.env.CI_PROJECT_URL;
+  icon = 'gitlab';
+}
 
 export default defineConfig({
-  site: pagesUrl ? pagesUrl.origin : undefined,
-  base: pagesUrl ? pagesUrl.pathname : '/',
+  site,
+  base,
   integrations: [
     starlight({
       title: 'Black Crypt',
       description: 'Diario del port di Black Crypt (Amiga, 1992) su Apple Silicon.',
       defaultLocale: 'root',
       locales: { root: { label: 'Italiano', lang: 'it' } },
-      social: process.env.CI_PROJECT_URL
-        ? [{ icon: 'gitlab', label: 'GitLab', href: process.env.CI_PROJECT_URL }]
-        : [],
+      social: repoUrl ? [{ icon, label: icon === 'github' ? 'GitHub' : 'GitLab', href: repoUrl }] : [],
       sidebar: [
         { label: 'Il percorso', slug: 'percorso' },
         { label: 'Diario', items: [{ autogenerate: { directory: 'diario' } }] },

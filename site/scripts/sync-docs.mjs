@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = join(root, 'site', 'src', 'content', 'docs');
-const repo = process.env.CI_PROJECT_URL ?? '';
+const repo = process.env.GITHUB_REPOSITORY
+  ? `https://github.com/${process.env.GITHUB_REPOSITORY}`
+  : process.env.CI_PROJECT_URL ?? '';
+const blob = process.env.GITHUB_REPOSITORY ? 'blob/main' : '-/blob/main';
 
 const read = (p) => readFileSync(p, 'utf8');
 const h1 = (md, fallback) => md.match(/^# (.+)$/m)?.[1] ?? fallback;
@@ -36,7 +39,7 @@ function convert(src, name, extra = '') {
   md = md.replace(/^# .+\n/m, '');
   md = md.replace(/\]\((?!https?:|#)([^)]+?)\.md(#[^)]*)?\)/g, (all, path, frag = '') => {
     const base = path.split('/').pop();
-    if (base === 'README') return `](${repo ? `${repo}/-/blob/main/README.md${frag}` : '#'})`;
+    if (base === 'README') return `](${repo ? `${repo}/${blob}/README.md${frag}` : '#'})`;
     return target[base] ? `](../../${target[base]}/${frag})` : all;
   });
   return `---\ntitle: "${title}"\n${extra}---\n\n${md}`;
